@@ -1,0 +1,29 @@
+{
+  "tip": "538fe15765fd370786ac6cab020e97cf1d6423ff",
+  "from": "b7ff67328b6f0b1a9af02cb90fe8c5fd727cc183",
+  "pool": 12,
+  "drawn": {
+    "rust": [
+      {
+        "name": "src/cli.rs:672:5: replace next -> Result<(String, i32), Vec<Refusal>> with Ok((String::new(), 1))",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/survey.rs:227:5: replace must_read_then -> Option<(String, usize)> with Some((\"xyzzy\".into(), 1))",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/survey.rs:164:9: replace Judged<'_>::must_read -> usize with 0",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/cli.rs:672:5: replace next -> Result<(String, i32), Vec<Refusal>> with Ok((String::new(), -1))",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/survey.rs:227:5: replace must_read_then -> Option<(String, usize)> with Some((String::new(), 0))",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
