@@ -1,0 +1,28 @@
+{
+  "tree": "00a32d1b0c6cb50d93cdacf0ff60f180713f3e6f+d1fba762150c532c",
+  "picker": "codex:01a225bd-65b7-77e2-ad18-c738cdb838d4:default",
+  "author": "claude-code:fdf927e6-0a0e-56d9-ba8b-005ecb3a3467:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/cli.rs:592:17: replace match guard changed with true in init",
+        "why": "The second init only compares the returned baseline, so taking the changed branch again could go unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/budget.rs:113:49: replace > with >= in adopt_counts",
+        "why": "The merged test always starts with an unrelated hold, so accepting a zero count could go unnoticed if it only affects what gets stored for an otherwise unheld document.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "tests/restates.rs:175: init_holds_restatements_on_a_baseline_that_holds_none_yet",
+      "tests/restates.rs:190: init_holds_restatements_beside_an_unrelated_hold"
+    ]
+  },
+  "added_lines": 0
+}

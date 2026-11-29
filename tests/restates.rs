@@ -172,34 +172,27 @@ fn held_counts_are_green_until_they_grow_and_ratchet_only_lowers_them() {
 }
 
 #[test]
-fn init_holds_restatements_on_a_baseline_that_holds_none_yet() {
-    let dir = fixture("# R\n\nTap \"Save photo\".\n");
-    let (code, _) = check(dir.path());
-    assert_eq!(code, 1);
-    let (code, answer) = docfit(dir.path(), &["init"]);
-    assert_eq!(code, 0, "{answer}");
-    assert_eq!(answer["baseline"], json!({ "README.md": { "strings": 1 } }));
-    assert_eq!(check(dir.path()).0, 0);
-    // Once held, a run of init adds none.
-    std::fs::write(dir.path().join("NOTES.md"), "Tap \"Save photo\" too.\n").unwrap();
-    let (_, answer) = docfit(dir.path(), &["init"]);
-    assert_eq!(answer["baseline"], json!({ "README.md": { "strings": 1 } }));
-}
-
-#[test]
-fn init_holds_restatements_beside_an_unrelated_hold() {
+fn init_holds_restatements_on_a_baseline_that_holds_none_yet_beside_an_unrelated_hold() {
     let dir = fixture("# R\n\nTap \"Save photo\".\n");
     std::fs::write(
         dir.path().join(".docfit/baseline.json"),
         "{\"NOTES.md\": {\"local_refs\": 1}}\n",
     )
     .unwrap();
-    let (_, answer) = docfit(dir.path(), &["init"]);
+    let (code, answer) = check(dir.path());
+    assert_eq!(code, 1, "{answer}");
+    let (code, answer) = docfit(dir.path(), &["init"]);
+    assert_eq!(code, 0, "{answer}");
+    let held = json!({ "NOTES.md": { "local_refs": 1 }, "README.md": { "strings": 1 } });
     assert_eq!(
-        answer["baseline"]["README.md"],
-        json!({ "strings": 1 }),
-        "{answer}"
+        answer["baseline"], held,
+        "the unrelated hold is kept: {answer}"
     );
+    assert_eq!(check(dir.path()).0, 0);
+    // Once held, a run of init adds none.
+    std::fs::write(dir.path().join("NOTES.md"), "Tap \"Save photo\" too.\n").unwrap();
+    let (_, answer) = docfit(dir.path(), &["init"]);
+    assert_eq!(answer["baseline"], held, "{answer}");
 }
 
 #[test]
