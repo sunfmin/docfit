@@ -156,34 +156,10 @@ pub(crate) fn config(config: &str) -> Result<Config, Vec<Refusal>> {
             &mut refusals,
         ))
         .collect();
-    let mut names = |key: &str, ok: fn(&str) -> bool, what: &str| {
-        let value = table.get(key)?;
-        let names = value.clone().try_into::<Vec<String>>().ok();
-        let names = names.filter(|n| n.iter().all(|name| ok(name)));
-        if names.is_none() {
-            refusals.push(Refusal {
-                fault: format!("`{key}` = `{value}` is not a list of names"),
-                fix: format!(
-                    "write `{key} = [\"<name>\", ...]` in {CONFIG}, before its first table: each {what}"
-                ),
-            });
-        }
-        names
-    };
-    let listed = names(
-        refs::KEY,
-        |n| !n.is_empty() && n.chars().all(refs::named),
-        "a name whose `<name>#<digits>` cites the local tracker, of letters, digits, `-`, `_` and `.`",
-    );
-    let not = names(
-        refs::NOT,
-        refs::is_name,
-        "a name whose `<name>#<digits>` is no ref to a tracker, `[a-z][a-z0-9_-]*`",
-    );
-    let refs = match listed {
-        Some(listed) => refs::Rule::Listed(listed),
-        None => refs::Rule::Unlisted(not.unwrap_or_default()),
-    };
+    let refs = refs::read(&table).unwrap_or_else(|mut r| {
+        refusals.append(&mut r);
+        refs::Rule::Unlisted(Vec::new())
+    });
     let hot = hot::read(table.get(hot::KEY)).unwrap_or_else(|r| {
         refusals.push(r);
         Hot::default()

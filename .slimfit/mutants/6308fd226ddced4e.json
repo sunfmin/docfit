@@ -1,0 +1,16 @@
+{
+  "tree": "49eaf4bebbed7b7e0eeb2582008049047cbb9c0b+d1fba762150c532c",
+  "picker": "codex:01a22ae3-e154-7322-8cfc-d433112061a8:default",
+  "author": "claude-code:640b9984-256a-5daf-b75b-9a5293512f08:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/refs.rs:52:27: replace && with || in read",
+        "why": "Valid tracker names still pass, so this can survive unless a test checks that config rejects an empty name or a name containing a character like `/`.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 41
+}
