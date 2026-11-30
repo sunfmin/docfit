@@ -91,7 +91,7 @@ fn a_limit_in_code_or_a_number_without_a_unit_is_green() {
 }
 
 #[test]
-fn held_counts_are_green_until_they_grow_and_ratchet_only_lowers_them() {
+fn held_measurement_counts_are_green_until_they_grow_and_ratchet_only_lowers_them() {
     let two = "# R\n\nIt runs in 2 min, in 63 MiB.\n";
     let dir = fixture(two);
     std::fs::remove_file(dir.path().join(".docfit/baseline.json")).unwrap();
