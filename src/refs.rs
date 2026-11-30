@@ -5,6 +5,7 @@
 //! texts, the rule and the baseline arrive as arguments.
 
 use crate::budget::{Baseline, Held, Hold};
+use crate::documents::{CONFIG, Refusal};
 use crate::tasks::Debt;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -27,8 +28,46 @@ pub(crate) enum Rule {
     Unlisted(Vec<String>),
 }
 
+/// The rule `table`, `docfit.toml` read, gives: by [`KEY`]'s names when it
+/// has one, else every name but [`NOT`]'s; a refusal for each of them that is
+/// not a list of names its grammar allows.
+pub(crate) fn read(table: &toml::Table) -> Result<Rule, Vec<Refusal>> {
+    let mut refusals = Vec::new();
+    let mut names = |key: &str, ok: fn(&str) -> bool, what: &str| {
+        let value = table.get(key)?;
+        let names = value.clone().try_into::<Vec<String>>().ok();
+        let names = names.filter(|n| n.iter().all(|name| ok(name)));
+        if names.is_none() {
+            refusals.push(Refusal {
+                fault: format!("`{key}` = `{value}` is not a list of names"),
+                fix: format!(
+                    "write `{key} = [\"<name>\", ...]` in {CONFIG}, before its first table: each {what}"
+                ),
+            });
+        }
+        names
+    };
+    let listed = names(
+        KEY,
+        |n| !n.is_empty() && n.chars().all(named),
+        "a name whose `<name>#<digits>` cites the local tracker, of letters, digits, `-`, `_` and `.`",
+    );
+    let not = names(
+        NOT,
+        is_name,
+        "a name whose `<name>#<digits>` is no ref to a tracker, `[a-z][a-z0-9_-]*`",
+    );
+    if !refusals.is_empty() {
+        return Err(refusals);
+    }
+    Ok(match listed {
+        Some(listed) => Rule::Listed(listed),
+        None => Rule::Unlisted(not.unwrap_or_default()),
+    })
+}
+
 /// A char a listed name is made of: a ref's name runs back over these.
-pub(crate) fn named(c: char) -> bool {
+fn named(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')
 }
 
@@ -38,7 +77,7 @@ fn unlisted(c: char) -> bool {
 }
 
 /// Whether `name` is one the rule reads: `[a-z][a-z0-9_-]*`.
-pub(crate) fn is_name(name: &str) -> bool {
+fn is_name(name: &str) -> bool {
     name.starts_with(|c: char| c.is_ascii_lowercase()) && name.chars().all(unlisted)
 }
 
