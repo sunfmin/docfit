@@ -56,16 +56,7 @@ pub(crate) fn ignore_more<'a>(
     let mut lines: Vec<&str> = text.lines().collect();
     let header = |l: &&str| l.trim_start().starts_with('[');
     let (at, new) = if table.contains_key(IGNORE) {
-        let Some(span) = key_lines(&lines, IGNORE) else {
-            return Err(vec![Refusal {
-                fault: format!(
-                    "{CONFIG} has `{IGNORE}` but not as a line `{IGNORE} = [...]` before its first table"
-                ),
-                fix: format!(
-                    "write `{IGNORE} = [\"<glob>\", ...]` in {CONFIG} at the start of a line, before its first table"
-                ),
-            }]);
-        };
+        let span = key_lines(&lines, IGNORE).map_err(|r| vec![r])?;
         (span, vec![line.as_str()])
     } else {
         let mut at = lines.iter().position(header).unwrap_or(0);
@@ -79,28 +70,40 @@ pub(crate) fn ignore_more<'a>(
 }
 
 /// The lines of `lines` that write `key`, a line `<key> = ...` before the
-/// first table and the lines its value runs on to; `None` when it is not
+/// first table and the lines its value runs on to; refused when it is not
 /// written so.
-fn key_lines(lines: &[&str], key: &str) -> Option<std::ops::Range<usize>> {
+fn key_lines(lines: &[&str], key: &str) -> Result<std::ops::Range<usize>, Refusal> {
     let header = |l: &&str| l.trim_start().starts_with('[');
     let at = |l: &&str| {
         l.strip_prefix(key)
             .is_some_and(|rest| rest.trim_start().starts_with('='))
     };
-    let start = lines.iter().take_while(|l| !header(l)).position(at)?;
-    let end = (start + 1..=lines.len()).find(|&end| {
-        lines[start..end]
-            .join("\n")
-            .parse::<toml::Table>()
-            .is_ok_and(|t| t.contains_key(key))
-    })?;
-    Some(start..end)
+    let start = lines.iter().take_while(|l| !header(l)).position(at);
+    let end = start.and_then(|start| {
+        (start + 1..=lines.len()).find(|&end| {
+            lines[start..end]
+                .join("\n")
+                .parse::<toml::Table>()
+                .is_ok_and(|t| t.contains_key(key))
+        })
+    });
+    match (start, end) {
+        (Some(start), Some(end)) => Ok(start..end),
+        _ => Err(Refusal {
+            fault: format!(
+                "{CONFIG} has `{key}` but not as a line `{key} = [...]` before its first table"
+            ),
+            fix: format!(
+                "write `{key} = [...]` in {CONFIG} at the start of a line, before its first table"
+            ),
+        }),
+    }
 }
 
 /// `text` without `key`: its lines, and the comment lines just above them
-/// that name it. `None` when `key` is not written as a line `<key> = ...`
+/// that name it. Refused when `key` is not written as a line `<key> = ...`
 /// before the first table.
-pub(crate) fn without(text: &str, key: &str) -> Option<String> {
+pub(crate) fn without(text: &str, key: &str) -> Result<String, Refusal> {
     let mut lines: Vec<&str> = text.lines().collect();
     let span = key_lines(&lines, key)?;
     let mut start = span.start;
@@ -111,5 +114,5 @@ pub(crate) fn without(text: &str, key: &str) -> Option<String> {
         start -= 1;
     }
     lines.drain(start..span.end);
-    Some(lines.join("\n") + "\n")
+    Ok(lines.join("\n") + "\n")
 }

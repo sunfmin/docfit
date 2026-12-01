@@ -1097,9 +1097,10 @@ fn init_refuses_an_ignore_it_cannot_add_a_glob_to_and_writes_nothing() {
     let (code, answer) = docfit(dir.path(), &["init"]);
     assert_eq!(code, 2, "{answer}");
     assert!(
-        answer["error"][0]["fix"].as_str().unwrap().starts_with(
-            "write `ignore = [\"<glob>\", ...]` in docfit.toml at the start of a line"
-        ),
+        answer["error"][0]["fix"]
+            .as_str()
+            .unwrap()
+            .starts_with("write `ignore = [...]` in docfit.toml at the start of a line"),
         "{answer}"
     );
     assert_eq!(

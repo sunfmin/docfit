@@ -661,11 +661,9 @@ fn dropped(text: &str) -> Result<String, Vec<Refusal>> {
             "run `docfit ratchet`",
         )]);
     }
-    edit::without(text, key).ok_or_else(|| {
-        vec![refusal(
-            &format!("{CONFIG} has `{key}` but not as a line `{key} = [...]` before its first table"),
-            &format!("write `{key}` in {CONFIG} as a line `{key} = [...]` before its first table, then run `docfit ratchet --local-refs`"),
-        )]
+    edit::without(text, key).map_err(|mut r| {
+        r.fix.push_str(", then run `docfit ratchet --local-refs`");
+        vec![r]
     })
 }
 
