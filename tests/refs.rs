@@ -267,7 +267,8 @@ fn upgraded() -> tempfile::TempDir {
 }
 
 #[test]
-fn a_repo_on_local_issue_refs_is_green_the_day_it_upgrades_and_next_asks_to_drop_it() {
+fn a_repo_on_local_issue_refs_is_green_the_day_it_upgrades_and_the_drop_tasks_steps_delete_the_list_hold_the_rules_counts_once_and_stay_green()
+ {
     let dir = upgraded();
     let (code, answer) = check(dir.path());
     assert_eq!(code, 0, "{answer}");
@@ -293,11 +294,9 @@ fn a_repo_on_local_issue_refs_is_green_the_day_it_upgrades_and_next_asks_to_drop
         .output()
         .unwrap();
     assert!(String::from_utf8(help.stdout).unwrap().contains(steps));
-}
 
-#[test]
-fn the_drop_tasks_steps_delete_the_list_hold_the_rules_counts_once_and_stay_green() {
-    let dir = upgraded();
+    // The drop task's steps delete the list, hold the rule's counts once and
+    // stay green.
     let (code, answer) = docfit(dir.path(), &["ratchet", "--local-refs"]);
     assert_eq!(code, 0, "{answer}");
     assert_eq!(answer["changed"], true);
