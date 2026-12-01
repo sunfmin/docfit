@@ -1097,9 +1097,10 @@ fn init_refuses_an_ignore_it_cannot_add_a_glob_to_and_writes_nothing() {
     let (code, answer) = docfit(dir.path(), &["init"]);
     assert_eq!(code, 2, "{answer}");
     assert!(
-        answer["error"][0]["fix"].as_str().unwrap().starts_with(
-            "write `ignore = [\"<glob>\", ...]` in docfit.toml at the start of a line"
-        ),
+        answer["error"][0]["fix"]
+            .as_str()
+            .unwrap()
+            .starts_with("write `ignore = [...]` in docfit.toml at the start of a line"),
         "{answer}"
     );
     assert_eq!(
@@ -1121,6 +1122,22 @@ fn init_writes_ignore_before_a_first_table_on_the_first_line() {
     assert_eq!(
         std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap(),
         format!("ignore = [\"src/**\"]\n\n{README_ONLY}")
+    );
+}
+
+#[test]
+fn init_registers_after_the_last_entry_when_a_table_follows_with_no_blank_line() {
+    let toml = "[documents]\n\"README.md\" = \"readme\"\n[later]\nx = 1\n";
+    let dir = repo(&[
+        ("docfit.toml", toml),
+        ("README.md", "r\n"),
+        ("AGENTS.md", "a\n"),
+    ]);
+    let (code, answer) = docfit(dir.path(), &["init"]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap(),
+        "[documents]\n\"README.md\" = \"readme\"\n\"AGENTS.md\" = \"agent\"\n[later]\nx = 1\n"
     );
 }
 

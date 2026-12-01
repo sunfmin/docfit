@@ -4,6 +4,7 @@
 mod budget;
 mod cli;
 mod documents;
+mod edit;
 mod hot;
 mod kind;
 mod measurements;

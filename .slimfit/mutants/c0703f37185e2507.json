@@ -1,0 +1,40 @@
+{
+  "tree": "39d56f67c4e7c91cfee1ec3b5102f9f2fbae36ac+d1fba762150c532c",
+  "picker": "codex:01a2300b-a8a1-7f21-89f5-260b11c345f6:default",
+  "author": "claude-code:7ea4ede2-b1ef-53d7-9b77-2ff3e4219aa0:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/edit.rs:30:41: replace + with * in register_more",
+        "why": "Registration may only be tested with [documents] as the last table, leaving the insertion offset before a later table unchecked.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/edit.rs:31:15: replace > with < in register_more",
+        "why": "The new entry can still parse under [documents] even if it lands after the blank lines that separate tables.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/edit.rs:51:9: delete match arm Some(toml::Value::Array(had)) in ignore_more",
+        "why": "A test that checks for the newly added glob may miss the loss of existing ignore entries.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/edit.rs:63:18: replace > with < in ignore_more",
+        "why": "The new ignore list still parses when it splits a table header from the comments directly above it.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/edit.rs:112:9: replace && with || in without",
+        "why": "Checking that the key and its own comments disappear may miss deletion of an adjacent comment that belongs to another setting.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 106
+}

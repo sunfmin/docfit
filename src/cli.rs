@@ -3,6 +3,7 @@
 
 use crate::budget::{BASELINE, Baseline};
 use crate::documents::{self, CONFIG, Refusal};
+use crate::edit;
 use crate::hot;
 use crate::kind::Kind;
 use crate::paragraph::{self, Home};
@@ -660,11 +661,9 @@ fn dropped(text: &str) -> Result<String, Vec<Refusal>> {
             "run `docfit ratchet`",
         )]);
     }
-    documents::without(text, key).ok_or_else(|| {
-        vec![refusal(
-            &format!("{CONFIG} has `{key}` but not as a line `{key} = [...]` before its first table"),
-            &format!("write `{key}` in {CONFIG} as a line `{key} = [...]` before its first table, then run `docfit ratchet --local-refs`"),
-        )]
+    edit::without(text, key).map_err(|mut r| {
+        r.fix.push_str(", then run `docfit ratchet --local-refs`");
+        vec![r]
     })
 }
 
