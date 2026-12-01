@@ -1,0 +1,25 @@
+{
+  "tip": "2901edbb9dad85887f069f2faf23cadd7fb32066",
+  "from": "538fe15765fd370786ac6cab020e97cf1d6423ff",
+  "pool": 4,
+  "drawn": {
+    "rust": [
+      {
+        "name": "src/refs.rs:52:13: delete ! in read",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/documents.rs:128:5: replace config -> Result<Config, Vec<Refusal>> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "src/refs.rs:60:8: delete ! in read",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/refs.rs:35:5: replace read -> Result<Rule, Vec<Refusal>> with Ok(Default::default())",
+        "outcome": "unviable"
+      }
+    ]
+  }
+}
