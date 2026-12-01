@@ -1,0 +1,28 @@
+{
+  "tree": "8054afc23ced084f2feb596eff07b72f77d7435e+d1fba762150c532c",
+  "picker": "codex:01a2300a-411d-7481-a096-50375b478e2e:default",
+  "author": "claude-code:d1921f4a-b2cd-5ab8-b56e-fa440b139c8c:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/cli.rs:633:59: replace + with * in ratchet",
+        "why": "The merged test checks that the drop reports a change, so an incorrect numeric total could still pass.",
+        "outcome": "unviable",
+        "first_outcome": "unviable"
+      },
+      {
+        "name": "src/documents.rs:482:9: replace && with || in without",
+        "why": "The relaxed guard could remove neighboring config lines while still deleting the legacy list and leaving the fixture green.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "tests/refs.rs:270: a_repo_on_local_issue_refs_is_green_the_day_it_upgrades_and_next_asks_to_drop_it",
+      "tests/refs.rs:299: the_drop_tasks_steps_delete_the_list_hold_the_rules_counts_once_and_stay_green"
+    ]
+  },
+  "added_lines": 0
+}

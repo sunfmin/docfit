@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3136,
-      "test_lines": 2863,
-      "tests": 107,
+      "prod_lines": 3147,
+      "test_lines": 2860,
+      "tests": 106,
       "failures": 0,
       "test_seconds": 0.009,
-      "covered_lines": 2281,
+      "covered_lines": 2291,
       "uncovered_lines": 0
     }
   },
@@ -113,6 +113,12 @@
       "test": "docfit::measurements::held_measurement_counts_are_green_until_they_grow_and_ratchet_only_lowers_them",
       "hash": "825583aff5d4e479",
       "reason": "it checks the measurements count through init, a grown check (line 5, 40%, size 3, limit 2), ratchet to 1 and the drop at 0; docfit::restates::held_counts_are_green_until_they_grow_and_ratchet_only_lowers_them checks the strings and copies counts on a catalog fixture: they share the init/check/ratchet path but no assertion, and merging would put two kinds of count in one document and hide which kind failed"
+    },
+    {
+      "suite": "rust",
+      "test": "docfit::refs::init_holds_each_files_refs_at_adoption_so_check_is_green_that_day",
+      "hash": "8e3a0d12fecc11bd",
+      "reason": "Its setup conflicts with init_without_a_config_writes_no_list_and_holds_each_files_refs_by_the_rule: it inits on a docfit 0.1.3 config that lists local_issue_refs, the other on a repo with no docfit.toml at all (and asserts none is written with a list); one repo cannot hold both, so a merge pays both setups anyway and folding one changes what the other checks."
     }
   ],
   "kept_files": [
@@ -128,7 +134,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 0,
-      "test_seconds": 12.521
+      "test_seconds": 12.403
     }
   }
 }
