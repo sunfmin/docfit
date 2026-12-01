@@ -1126,6 +1126,22 @@ fn init_writes_ignore_before_a_first_table_on_the_first_line() {
 }
 
 #[test]
+fn init_registers_after_the_last_entry_when_a_table_follows_with_no_blank_line() {
+    let toml = "[documents]\n\"README.md\" = \"readme\"\n[later]\nx = 1\n";
+    let dir = repo(&[
+        ("docfit.toml", toml),
+        ("README.md", "r\n"),
+        ("AGENTS.md", "a\n"),
+    ]);
+    let (code, answer) = docfit(dir.path(), &["init"]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap(),
+        "[documents]\n\"README.md\" = \"readme\"\n\"AGENTS.md\" = \"agent\"\n[later]\nx = 1\n"
+    );
+}
+
+#[test]
 fn ratchet_drops_a_held_pointer_once_git_ignores_it() {
     let readme = "# r\n\nSee `.claude/skills/` and `.claude/gone.md`.\n";
     let dir = repo(&[
