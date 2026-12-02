@@ -67,9 +67,21 @@ fn paragraphs(answer: &Value) -> &Vec<Value> {
 #[test]
 fn each_paragraph_gets_its_features_and_its_suggested_home() {
     let dir = fixture();
-    let (code, answer) = docfit(dir.path(), &["where", "SPEC.md"]);
+    let status = || {
+        let out = std::process::Command::new("git")
+            .args(["status", "--porcelain", "--untracked-files=all"])
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let before = status();
+    // Run from a subdirectory: the path is the caller's, the answer the repo's.
+    let (code, answer) = docfit(&dir.path().join("docs/agents"), &["where", "../../SPEC.md"]);
     assert_eq!(code, 0, "{answer}");
+    assert_eq!(status(), before, "`where` changes no file");
     assert_eq!(answer["file"], "SPEC.md");
+    assert_eq!(answer["kind"], "readme");
     let p = paragraphs(&answer);
     let lines: Vec<_> = p.iter().map(|p| p["line"].as_u64().unwrap()).collect();
     assert_eq!(lines, [3, 5, 7, 9, 11, 13, 15, 17, 19, 23, 25], "{answer}");
@@ -130,6 +142,17 @@ fn each_paragraph_gets_its_features_and_its_suggested_home() {
         json!({ "keep": 1, "adr": 3, "delete": 3, "evidence": 2, "replace": 0, "judge": 2 })
     );
     assert!(answer["next"].as_str().unwrap().contains("docfit check"));
+
+    // Without catalogs, no string is found.
+    let config = CONFIG.replace("catalogs = [\"App/**/*.xcstrings\"]\n", "");
+    std::fs::write(dir.path().join("docfit.toml"), config).unwrap();
+    let (code, answer) = docfit(dir.path(), &["where", "SPEC.md"]);
+    assert_eq!(code, 0, "without catalogs: {answer}");
+    assert_eq!(
+        paragraphs(&answer)[1]["strings"]["count"],
+        0,
+        "without catalogs: {answer}"
+    );
 }
 
 #[test]
@@ -149,25 +172,6 @@ fn a_pointer_may_name_a_path_in_backticks() {
     assert_eq!(p[2]["pointer"], false, "{answer}");
     // Only a link: nothing else to say.
     assert_eq!(p[3]["home"], "keep", "{answer}");
-}
-
-#[test]
-fn it_runs_from_any_directory_and_changes_no_file() {
-    let dir = fixture();
-    let status = || {
-        let out = std::process::Command::new("git")
-            .args(["status", "--porcelain", "--untracked-files=all"])
-            .current_dir(dir.path())
-            .output()
-            .unwrap();
-        String::from_utf8(out.stdout).unwrap()
-    };
-    let before = status();
-    let (code, answer) = docfit(&dir.path().join("docs/agents"), &["where", "../../SPEC.md"]);
-    assert_eq!(code, 0, "{answer}");
-    assert_eq!(answer["file"], "SPEC.md");
-    assert_eq!(answer["kind"], "readme");
-    assert_eq!(status(), before);
 }
 
 #[test]
@@ -206,16 +210,6 @@ fn catalogs_it_cannot_read_are_refused_with_their_fix() {
             "{catalogs}: {answer}"
         );
     }
-}
-
-#[test]
-fn without_catalogs_no_string_is_found() {
-    let dir = fixture();
-    let config = CONFIG.replace("catalogs = [\"App/**/*.xcstrings\"]\n", "");
-    std::fs::write(dir.path().join("docfit.toml"), config).unwrap();
-    let (code, answer) = docfit(dir.path(), &["where", "SPEC.md"]);
-    assert_eq!(code, 0, "{answer}");
-    assert_eq!(paragraphs(&answer)[1]["strings"]["count"], 0);
 }
 
 #[test]

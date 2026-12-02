@@ -1,0 +1,13 @@
+{
+  "tree": "05a76a17d163ecb038cc0651359b0e1de9e0492a+d1fba762150c532c",
+  "picker": "codex:01a23543-c0f2-7a83-88c7-c300a624c030:default",
+  "author": "claude-code:2c647588-0218-5581-b3b1-890916949b85:opus",
+  "none": "The merged test preserves the subdirectory invocation, repo-relative file and kind checks, unchanged Git status assertion, and zero string count with catalogs disabled.",
+  "removed_tests": {
+    "rust": [
+      "tests/where.rs:155: it_runs_from_any_directory_and_changes_no_file",
+      "tests/where.rs:212: without_catalogs_no_string_is_found"
+    ]
+  },
+  "added_lines": 0
+}
