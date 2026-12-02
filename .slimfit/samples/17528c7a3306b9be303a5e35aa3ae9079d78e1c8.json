@@ -1,0 +1,37 @@
+{
+  "tip": "17528c7a3306b9be303a5e35aa3ae9079d78e1c8",
+  "from": "2901edbb9dad85887f069f2faf23cadd7fb32066",
+  "pool": 55,
+  "drawn": {
+    "rust": [
+      {
+        "name": "src/edit.rs:49:5: replace ignore_more -> Result<String, Vec<Refusal>> with Ok(String::new())",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/edit.rs:16:5: replace register_more -> Result<String, Vec<Refusal>> with Ok(String::new())",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/edit.rs:76:5: replace key_lines -> Result<std::ops::Range<usize>, Refusal> with Ok(Range::from(1))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "src/edit.rs:110:17: replace > with >= in without",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/edit.rs:76:5: replace key_lines -> Result<std::ops::Range<usize>, Refusal> with Ok(Range::from_iter([0]))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "src/edit.rs:20:64: replace == with != in register_more",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/edit.rs:81:45: delete ! in key_lines",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
