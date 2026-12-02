@@ -1,0 +1,16 @@
+{
+  "tree": "5d57799ee7dda781685797255b048354f80ca8d9+d1fba762150c532c",
+  "picker": "codex:01a23544-73e4-7f70-a629-4607f7c69d34:default",
+  "author": "claude-code:c054aa61-9a43-5398-b960-172d2b3021e1:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/documents.rs:88:41: delete ! in Config::unregistered",
+        "why": "Reversing the registration filter probes whether adoption tests cover both discovering an unregistered document and leaving an already registered document alone.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 7
+}

@@ -81,6 +81,12 @@ impl Config {
     fn registers(&self, file: &str) -> bool {
         self.entries.iter().any(|e| e.matcher.is_match(file))
     }
+
+    /// The Markdown files of `files` it neither ignores nor registers: what
+    /// `check` answers `unregistered`.
+    fn unregistered<'a>(&'a self, files: &'a [String]) -> impl Iterator<Item = &'a String> {
+        self.markdown(files).filter(|f| !self.registers(f))
+    }
 }
 
 /// A registered document: its kind, and its budget.
@@ -343,15 +349,9 @@ pub(crate) fn adopt(config: Option<&str>, files: &[String]) -> Result<Adopted, V
     if !ignored.is_empty() {
         text = edit::ignore_more(&text, ignored.keys())?;
     }
-    let answer = check(&self::config(&text)?, files);
-    let added: BTreeMap<String, Kind> = answer
-        .faults
-        .iter()
-        .filter(|f| f["fault"] == "unregistered")
-        .filter_map(|f| {
-            let file = f["file"].as_str()?;
-            Some((file.to_string(), Kind::conventional(file)?))
-        })
+    let added: BTreeMap<String, Kind> = self::config(&text)?
+        .unregistered(files)
+        .filter_map(|f| Some((f.clone(), Kind::conventional(f)?)))
         .collect();
     if !added.is_empty() {
         text = edit::register_more(&text, &added)?;
@@ -368,7 +368,7 @@ pub(crate) fn adopt(config: Option<&str>, files: &[String]) -> Result<Adopted, V
 /// files; but not a directory under which an entry registers a file.
 fn sources(config: &Config, files: &[String]) -> BTreeMap<String, Vec<String>> {
     let mut globs: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for file in config.markdown(files).filter(|f| !config.registers(f)) {
+    for file in config.unregistered(files) {
         let dirs: Vec<&str> = file.split('/').collect();
         let dirs = &dirs[..dirs.len() - 1];
         if let Some(at) = dirs.iter().position(|d| SOURCE.contains(d)) {
