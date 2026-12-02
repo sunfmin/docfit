@@ -129,6 +129,14 @@
       "commits_90d": 44,
       "commits_total": 44,
       "reason": "Deep enough: cli.rs is the manual's one home (clap's Cmd with its doc comments, the topics and constants) plus five command functions that each read a Survey, take its Judged and word the answer. Its churn is manual edits and new commands. docfit#29, #34 and #39 already moved the repo reads to survey, the task list to tasks::list and must_read to Judged; what is left (each command's next/notes text and its JSON shape) is the command line's own words, and moving it would only add pass-throughs. Splitting per command would part each command's help from its variant on Cmd."
+    },
+    {
+      "suite": "rust",
+      "file": "src/documents.rs",
+      "prod_lines": 314,
+      "commits_90d": 19,
+      "commits_total": 19,
+      "reason": "deep enough after docfit#47 (edit moved out) and docfit#50 (adopt reads Config::unregistered, not check's JSON): three calls (config, check, adopt) hide parsing every key with every fault at once, glob matching, per-kind budgets and init's source-dir ignores; the rest is one Refusal per fault, which splitting would only scatter"
     }
   ],
   "measured": {
