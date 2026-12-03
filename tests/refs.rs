@@ -252,7 +252,8 @@ fn init_without_a_config_writes_no_list_and_holds_each_files_refs_by_the_rule() 
 
 /// A repo docfit 0.1.3 adopted: `local_issue_refs` listed, under a comment
 /// naming it, and its baseline holding the listed refs only, beside a ref to
-/// a checkout the list lacks and a fixture's made-up one.
+/// a checkout the list lacks and a fixture's made-up one, on a line of a
+/// literal that spans lines.
 fn upgraded() -> tempfile::TempDir {
     let toml = "# Docs.\n# local_issue_refs: the checkouts when docfit was wired in.\nlocal_issue_refs = [\"mill\"]\n\n[documents]\n\"README.md\" = { kind = \"readme\", bytes = 10 }\n";
     let held =
@@ -262,7 +263,7 @@ fn upgraded() -> tempfile::TempDir {
         (".docfit/baseline.json", held),
         ("README.md", "mill#1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n"),
         ("src/a.rs", "// mill#1 mill#2 guild#66\n"),
-        ("tests/data.rs", "const T: &str = \"proj#7\";\n"),
+        ("tests/data.rs", "const T: &str = \"\nproj#7\n\";\n"),
     ])
 }
 
@@ -393,4 +394,38 @@ fn ratchet_local_refs_deletes_only_the_lists_lines_wherever_it_is() {
         let now = std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap();
         assert_eq!(now, kept);
     }
+}
+
+#[test]
+fn a_ref_in_a_code_files_string_literal_is_test_data_while_a_comments_and_a_markdown_quotes_count()
+{
+    let dir = repo(&[
+        ("docfit.toml", RULE),
+        (".docfit/baseline.json", "{}\n"),
+        ("README.md", "r\n"),
+        (
+            "tests/a.rs",
+            "assert_eq!(x, [\"c#3\"]);\nf(\"say \\\"x\\\" c#3\");\n",
+        ),
+    ]);
+    let (code, answer) = check(dir.path());
+    assert_eq!(code, 0, "{answer}");
+    let a = "assert_eq!(x, [\"c#3\"]);\n// see c#3\n";
+    std::fs::write(dir.path().join("tests/a.rs"), a).unwrap();
+    std::fs::write(dir.path().join("README.md"), "say \"c#3\"\n").unwrap();
+    let (code, answer) = check(dir.path());
+    assert_eq!(code, 1, "{answer}");
+    let faults: Vec<_> = answer["faults"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (f["file"].clone(), f["line"].clone(), f["size"].clone()))
+        .collect();
+    assert_eq!(
+        faults,
+        [
+            (json!("README.md"), json!(1), json!(1)),
+            (json!("tests/a.rs"), json!(2), json!(1))
+        ]
+    );
 }

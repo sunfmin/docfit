@@ -250,7 +250,7 @@ fn texts<'a>(top: &Path, files: impl Iterator<Item = &'a String>) -> Vec<Text> {
 fn found(config: &Config, kept: &[Text]) -> Found {
     let mut found = Found::new();
     for file in kept {
-        let refs = refs::find(&file.text, &config.refs);
+        let refs = refs::find(&file.path, &file.text, &config.refs);
         if !refs.is_empty() {
             found.insert(file.path.clone(), refs);
         }
