@@ -322,9 +322,9 @@ enum Cmd {
     ///
     /// ## What it reads and writes
     ///
-    /// It reads what `docfit check` reads, for each task's file what `docfit where` reads, and the files each of the last `window` commits of HEAD's first-parent history changed (`git log --first-parent -m --name-only`; none before the first commit). It writes nothing.
+    /// It reads what `docfit check` reads, for each task's file what `docfit where` reads, and the files each of the last `window` commits of HEAD's first-parent history changed, with their bytes before and after (`git log --first-parent -m --raw`, then `git cat-file --batch-check`; none before the first commit). It writes nothing.
     ///
-    /// A registered document is hot when it changed in more than `share` of those `window` commits: by default `{const:HOT}`, which `docfit.toml` may set, before its first table, either number or both. The share is of the window, so a repo with fewer commits than `window` makes fewer documents hot.
+    /// A registered document is hot when it changed in more than `share` of those `window` commits: by default `{const:HOT}`, which `docfit.toml` may set, before its first table, either number or both. Its changes are counted only after the newest of those commits that shrank it (left it with fewer bytes than its first parent held), that commit left out: a task that cut it cools it, and it is hot again only once more than `share` × `window` later commits change it. The share stays of the window, so a repo with fewer commits than `window` makes fewer documents hot.
     ///
     /// ## What it answers
     ///
@@ -339,7 +339,7 @@ enum Cmd {
     ///   - `files`: the one file, from the repo's top.
     ///   - `steps`: how to pay it; the text `docfit help <kind>` prints, `docfit help rehome` for `rehome` and `over-budget`. A task whose kinds need several topics holds each topic's text in the order of `pays`, under a line `## docfit help <topic>`.
     ///   - `accept`: what holds it done, each debt's, `; and ` between them: after `docfit ratchet`, `docfit check` exits {const:EXIT_OK} and `{const:BASELINE}` no longer holds the file in what the task pays (to rehome: gone or registered under a kind; over its budget: within it; a count: down to 0). For `hot-file`, the document is within its kind's budget and `docfit check` exits {const:EXIT_OK}.
-    ///   - `evidence`: under each kind it pays, `held`, what the baseline holds it at, and what is found in it now: for `rehome` and `over-budget`, `size` (a file's bytes; a document's `bytes` and `paragraph`), for a document its `budget`, and `where`, `docfit where`'s answer on the file; for `local-refs`, `refs`, each `{"line", "ref"}`; for `restates`, `strings` and `copies`, each `{"line", "end", "found", "from"}`, `held` a count of each; for `measurement`, `measurements`, each `{"line", "found"}`, `line` where its paragraph starts. For `hot-file` there is no `held`: `share`, the share of the window it changed in, `changed` and `window`, the counts of it, `commits`, the last {const:HOT_SHOWN} commits that changed it, newest first, each `{"commit", "subject"}`, and its `size` and `budget`.
+    ///   - `evidence`: under each kind it pays, `held`, what the baseline holds it at, and what is found in it now: for `rehome` and `over-budget`, `size` (a file's bytes; a document's `bytes` and `paragraph`), for a document its `budget`, and `where`, `docfit where`'s answer on the file; for `local-refs`, `refs`, each `{"line", "ref"}`; for `restates`, `strings` and `copies`, each `{"line", "end", "found", "from"}`, `held` a count of each; for `measurement`, `measurements`, each `{"line", "found"}`, `line` where its paragraph starts. For `hot-file` there is no `held`: `share`, the share of the window it changed in, `changed` and `window`, the counts of it, `since`, the commit that last shrank it, which the count starts after (null when none of the window did), `commits`, the last {const:HOT_SHOWN} commits that changed it, newest first, each `{"commit", "subject"}`, and its `size` and `budget`.
     /// - `notes`: what was not looked for (without a baseline nothing is held, so there is no task), and always the trend of the total: `{const:MUST_READ} <n>, was <m> at <commit>, …`, `<m>` the agent documents' bytes at the commit `{const:BASELINE}` was last written in (`git log -1 -- {const:BASELINE}`), as its `docfit.toml` registers them; before a commit writes it beside a `docfit.toml`, that it is compared with nothing.
     /// - `next`: do the first task by its steps, or that there is nothing to do.
     ///
@@ -367,7 +367,7 @@ enum Cmd {
     ///
     /// - A file the baseline holds that is gone, registered since, back within its budget, or down to no ref, restatement or measurement is no task: `docfit check`'s `next` says to run `docfit ratchet`, which drops it.
     /// - A file is a task until `docfit ratchet` drops it from the baseline: cutting it is not enough, commit the baseline with the change.
-    /// - A `hot-file` task is no baseline's: it stays listed while the document stays hot, after it is within its budget, until later changes stop touching it. `docfit check` is never red on it.
+    /// - A `hot-file` task is no baseline's: it stays listed while the document stays hot. A commit that leaves it with fewer bytes restarts its count, so cutting it pays the task; a task paid without cutting it stays listed until later changes stop touching it. `docfit check` is never red on it.
     #[command(
         next_help_heading = "Run by the agent, and by factorium's idle work",
         verbatim_doc_comment
@@ -448,7 +448,7 @@ struct MeasurementTopic;
 ///
 /// 1. For each recent change in the task's `evidence` (`commits`, newest first, each with its `subject`), find what it added to the document: `git show <commit> -- <file>`.
 /// 2. Move what has a better home there: to the code, the catalog, an ADR, or the issue it was the acceptance of. Leave in the document only what its kind holds (`docfit --help`); `docfit where <file>` says where each paragraph goes.
-/// 3. Cut the document to within its kind's budget, run `docfit check`, and commit: the task is done once the document is within its budget. It stays hot until the changes after it stop touching it; being hot is a signal, not a fault, and `docfit check` is never red on it.
+/// 3. Cut the document to within its kind's budget, run `docfit check`, and commit: the task is done once the document is within its budget. Its count of changes starts after the newest commit that left it with fewer bytes, so a commit that cuts it cools it: it is hot again only once more than `share` × `window` later commits change it. Being hot is a signal, not a fault, and `docfit check` is never red on it.
 #[derive(Topic)]
 #[topic(name = "hot-file")]
 struct HotFileTopic;

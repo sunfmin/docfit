@@ -253,6 +253,12 @@ fn a_repo_with_no_debt_answers_no_task() {
 /// A repo of 100 first-parent commits, newest last: `HOT.md` changed in 30
 /// of them, `WARM.md` in 20, and `docfit.toml` written as `config`.
 fn changed(config: &str) -> tempfile::TempDir {
+    shrinking(config, None)
+}
+
+/// As [`changed`], `HOT.md` cut to its title (fewer bytes) at commit
+/// `shrink`, if given.
+fn shrinking(config: &str, shrink: Option<usize>) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     common::git(dir.path(), &["init", "-q"]);
     let mut stream = String::new();
@@ -267,7 +273,9 @@ fn changed(config: &str) -> tempfile::TempDir {
         if i == 0 {
             files.push(("docfit.toml", config.to_string()));
         }
-        if i % 10 < 3 {
+        if Some(i) == shrink {
+            files.push(("HOT.md", "# Hot\n".to_string()));
+        } else if i % 10 < 3 {
             files.push(("HOT.md", format!("# Hot\n\nChange {i}.\n")));
         }
         if i % 5 == 0 {
@@ -344,6 +352,40 @@ fn a_document_changed_in_more_than_a_quarter_of_the_last_100_commits_is_a_hot_fi
     );
     // A signal, not a fault: the check is green on it.
     assert_eq!(docfit(dir.path(), &["check"]).0, 0);
+}
+
+#[test]
+fn a_hot_file_counts_only_the_changes_after_the_commit_that_last_shrank_it() {
+    let dir = changed(REGISTERED);
+    assert_eq!(
+        hot(dir.path())[0]["evidence"]["hot-file"]["since"],
+        json!(null)
+    );
+    // Cut at change 50: 14 changes since, of 30, so no longer past 0.25.
+    let shrunk = shrinking(REGISTERED, Some(50));
+    assert_eq!(hot(shrunk.path()), Vec::<Value>::new());
+    // Past 0.1, it is hot again, counted from the commit that cut it.
+    let lower = shrinking(&format!("hot = {{ share = 0.1 }}\n{REGISTERED}"), Some(50));
+    let hot = hot(lower.path());
+    let evidence = &hot[0]["evidence"]["hot-file"];
+    assert_eq!(
+        (&evidence["changed"], &evidence["window"]),
+        (&json!(14), &json!(100))
+    );
+    let since = String::from_utf8(
+        isolated(Command::new("git"), lower.path())
+            .args(["log", "-1", "--format=%h", "--grep=^change 50$"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    assert_eq!(evidence["since"], since.trim(), "{evidence}");
+    assert!(
+        hot[0]["summary"].as_str().unwrap().contains(since.trim()),
+        "{}",
+        hot[0]["summary"]
+    );
 }
 
 #[test]
