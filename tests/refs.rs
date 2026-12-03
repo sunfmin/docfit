@@ -513,8 +513,11 @@ fn with_no_target_to_diff_against_the_fault_names_every_ref_in_the_file() {
     );
 }
 
-#[test]
-fn in_factorium_the_target_is_origin_proving_when_head_forks_from_it_later_than_from_origin_head() {
+/// A repo committed twice: `old`, `src/a.rs` with no ref, then `held`, two
+/// refs held at 2; `refs/remotes/origin/<at_old>` at the first and
+/// `origin/<at_held>` at the second, `origin/HEAD` -> `origin/main`; then a
+/// third ref written on line 1.
+fn forked(at_old: &str, at_held: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let git = |args: &[&str]| common::git(dir.path(), args);
     let commit = |msg: &str| {
@@ -539,26 +542,42 @@ fn in_factorium_the_target_is_origin_proving_when_head_forks_from_it_later_than_
     write("README.md", "r\n");
     write(".docfit/baseline.json", "{}\n");
     write("src/a.rs", "fn a() {}\n");
-    commit("main");
-    git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    commit("old");
     git(&[
-        "symbolic-ref",
-        "refs/remotes/origin/HEAD",
-        "refs/remotes/origin/main",
+        "update-ref",
+        &format!("refs/remotes/origin/{at_old}"),
+        "HEAD",
     ]);
     write(
         ".docfit/baseline.json",
         "{\"src/a.rs\": {\"local_refs\": 2}}\n",
     );
     write("src/a.rs", "// rollmind#1\n// rollmind#2\n");
-    commit("proving");
-    git(&["update-ref", "refs/remotes/origin/proving", "HEAD"]);
+    commit("held");
+    git(&[
+        "update-ref",
+        &format!("refs/remotes/origin/{at_held}"),
+        "HEAD",
+    ]);
+    git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+    ]);
     write("src/a.rs", "// rollmind#3\n// rollmind#1\n// rollmind#2\n");
-    let (code, answer) = check(dir.path());
-    assert_eq!(code, 1, "{answer}");
-    assert_eq!(
-        answer["faults"][0]["refs"],
-        json!([{"line": 1, "ref": "rollmind#3"}]),
-        "against origin/main, all three lines are added: {answer}"
-    );
+    dir
+}
+
+#[test]
+fn the_target_is_whichever_of_origin_head_and_origin_proving_head_forks_from_later() {
+    for (at_old, at_held) in [("main", "proving"), ("proving", "main")] {
+        let dir = forked(at_old, at_held);
+        let (code, answer) = check(dir.path());
+        assert_eq!(code, 1, "{answer}");
+        assert_eq!(
+            answer["faults"][0]["refs"],
+            json!([{"line": 1, "ref": "rollmind#3"}]),
+            "origin/{at_held} is the later fork; against origin/{at_old} all three lines are added: {answer}"
+        );
+    }
 }
