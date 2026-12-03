@@ -106,12 +106,24 @@ fn a_file_held_at_4_and_cut_to_3_is_green_and_ratchet_lowers_it_then_drops_it_at
     std::fs::write(dir.path().join("src/a.rs"), refs(4)).unwrap();
     let (code, answer) = check(dir.path());
     assert_eq!(code, 1, "{answer}");
+    let fault = &answer["faults"][0];
     assert_eq!(
+        (&fault["refs"], &fault["limit"]),
         (
-            &answer["faults"][0]["refs"][3],
-            &answer["faults"][0]["limit"]
+            &json!([
+                {"line": 1, "ref": "rollmind#1"},
+                {"line": 2, "ref": "rollmind#1"},
+                {"line": 3, "ref": "rollmind#1"},
+                {"line": 4, "ref": "rollmind#1"},
+            ]),
+            &json!(3)
         ),
-        (&json!({"line": 4, "ref": "rollmind#1"}), &json!(3))
+        "with no target to diff against, the fault names every ref in the file: {answer}"
+    );
+    let fix = fault["fix"].as_str().unwrap();
+    assert!(
+        fix.contains("which of them the change added is not told"),
+        "{fix}"
     );
 
     std::fs::write(dir.path().join("src/a.rs"), "").unwrap();
@@ -178,44 +190,6 @@ fn init_on_a_baseline_holding_no_refs_adopts_them_and_once_held_leaves_them() {
 }
 
 const RULE: &str = "[documents]\n\"README.md\" = \"readme\"\n";
-
-#[test]
-fn by_the_rule_a_ref_in_a_comment_is_red_with_no_list_and_an_owner_a_url_a_symbol_a_path_a_capital_or_a_not_issue_ref_is_none()
- {
-    let toml = format!("not_issue_refs = [\"shim\"]\n{RULE}");
-    let none = "sunfmin/kiln#25 https://x/issues/3 {closure#0} a.md#3 C#1\n// shim#2 is a symbol\n";
-    let dir = repo(&[
-        ("docfit.toml", &toml),
-        (".docfit/baseline.json", "{}\n"),
-        ("README.md", "r\n"),
-        ("src/a.rs", none),
-    ]);
-    let (code, answer) = check(dir.path());
-    assert_eq!(code, 0, "{answer}");
-    std::fs::write(
-        dir.path().join("src/a.rs"),
-        "fn a() {}\n// shim#2, as guild#66 asked\n",
-    )
-    .unwrap();
-    let (code, answer) = check(dir.path());
-    assert_eq!(code, 1, "{answer}");
-    let fault = &answer["faults"][0];
-    assert_eq!(
-        (&fault["file"], &fault["fault"], &fault["refs"]),
-        (
-            &json!("src/a.rs"),
-            &json!("local_ref"),
-            &json!([{"line": 2, "ref": "guild#66"}])
-        )
-    );
-    assert!(
-        fault["fix"]
-            .as_str()
-            .unwrap()
-            .contains("docfit help local-refs"),
-        "{fault}"
-    );
-}
 
 #[test]
 fn a_not_issue_refs_that_is_not_a_list_of_names_is_refused() {
@@ -393,13 +367,19 @@ fn ratchet_local_refs_deletes_only_the_lists_lines_wherever_it_is() {
     }
 }
 
+/// By the rule (no list): an owner, a URL, a symbol, a path, a capital, a
+/// `not_issue_refs` name and a code file's string literal are no ref; a
+/// comment's and a markdown quote's are.
 #[test]
-fn a_ref_in_a_code_files_string_literal_is_test_data_while_a_comments_and_a_markdown_quotes_count()
-{
+fn by_the_rule_a_ref_in_a_comment_or_a_markdown_quote_is_red_and_an_owner_a_url_a_symbol_a_path_a_capital_a_not_issue_ref_or_a_string_literal_is_none()
+ {
+    let toml = format!("not_issue_refs = [\"shim\"]\n{RULE}");
+    let none = "sunfmin/kiln#25 https://x/issues/3 {closure#0} a.md#3 C#1\n// shim#2 is a symbol\n";
     let dir = repo(&[
-        ("docfit.toml", RULE),
+        ("docfit.toml", &toml),
         (".docfit/baseline.json", "{}\n"),
         ("README.md", "r\n"),
+        ("src/a.rs", none),
         (
             "tests/a.rs",
             "assert_eq!(x, [\"c#3\"]);\nf(\"say \\\"x\\\" c#3\");\n",
@@ -407,9 +387,10 @@ fn a_ref_in_a_code_files_string_literal_is_test_data_while_a_comments_and_a_mark
     ]);
     let (code, answer) = check(dir.path());
     assert_eq!(code, 0, "{answer}");
-    let a = "assert_eq!(x, [\"c#3\"]);\n// see c#3\n";
-    std::fs::write(dir.path().join("tests/a.rs"), a).unwrap();
-    std::fs::write(dir.path().join("README.md"), "say \"c#3\"\n").unwrap();
+    let write = |file: &str, text: &str| std::fs::write(dir.path().join(file), text).unwrap();
+    write("src/a.rs", "fn a() {}\n// shim#2, as guild#66 asked\n");
+    write("tests/a.rs", "assert_eq!(x, [\"c#3\"]);\n// see c#3\n");
+    write("README.md", "say \"c#3\"\n");
     let (code, answer) = check(dir.path());
     assert_eq!(code, 1, "{answer}");
     let faults: Vec<_> = answer["faults"]
@@ -419,18 +400,31 @@ fn a_ref_in_a_code_files_string_literal_is_test_data_while_a_comments_and_a_mark
         .map(|f| {
             (
                 f["file"].clone(),
-                f["refs"][0]["line"].clone(),
+                f["fault"].clone(),
+                f["refs"].clone(),
                 f["size"].clone(),
             )
         })
         .collect();
+    let fault = |file: &str, line: usize, r: &str| {
+        (
+            json!(file),
+            json!("local_ref"),
+            json!([{"line": line, "ref": r}]),
+            json!(1),
+        )
+    };
     assert_eq!(
         faults,
         [
-            (json!("README.md"), json!(1), json!(1)),
-            (json!("tests/a.rs"), json!(2), json!(1))
-        ]
+            fault("README.md", 1, "c#3"),
+            fault("src/a.rs", 2, "guild#66"),
+            fault("tests/a.rs", 2, "c#3"),
+        ],
+        "{answer}"
     );
+    let fix = answer["faults"][1]["fix"].as_str().unwrap();
+    assert!(fix.contains("docfit help local-refs"), "{fix}");
 }
 
 /// A repo committed twice, each commit pointed at by the `origin/<name>`s
@@ -495,28 +489,6 @@ fn over_its_held_count_the_fault_names_the_ref_the_change_added_not_the_files_la
     let fix = fault["fix"].as_str().unwrap();
     assert!(
         fix.starts_with("`rollmind#3` at line 1 of `src/a.rs`: the change added each, and each cites the local tracker"),
-        "{fix}"
-    );
-}
-
-#[test]
-fn with_no_target_to_diff_against_the_fault_names_every_ref_in_the_file() {
-    let dir = forked(&[], &[]);
-    let (code, answer) = check(dir.path());
-    assert_eq!(code, 1, "{answer}");
-    let fault = &answer["faults"][0];
-    assert_eq!(
-        fault["refs"],
-        json!([
-            {"line": 1, "ref": "rollmind#3"},
-            {"line": 2, "ref": "rollmind#1"},
-            {"line": 3, "ref": "rollmind#2"},
-        ]),
-        "{answer}"
-    );
-    let fix = fault["fix"].as_str().unwrap();
-    assert!(
-        fix.contains("which of them the change added is not told"),
         "{fix}"
     );
 }
