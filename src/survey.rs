@@ -169,9 +169,20 @@ impl Judged<'_> {
         })
     }
 
+    /// The files whose local refs are over what `baseline` holds them at:
+    /// the ones whose added lines (`repo::added`) `faults` needs.
+    pub(crate) fn refs_over(&self, baseline: Option<&Baseline>) -> Vec<&str> {
+        refs::over(self.counted.refs, baseline)
+    }
+
     /// Every fault, in path order: the survey's that are not a stray's, the
-    /// budgets' against `baseline`, and the counts'.
-    pub(crate) fn faults(&self, baseline: Option<&Baseline>) -> Vec<Value> {
+    /// budgets' against `baseline`, and the counts' (a `local_ref` naming
+    /// the refs on the lines the change adds, `added`).
+    pub(crate) fn faults(
+        &self,
+        baseline: Option<&Baseline>,
+        added: Option<&refs::Added>,
+    ) -> Vec<Value> {
         let mut faults: Vec<Value> = self
             .answer
             .faults
@@ -180,7 +191,7 @@ impl Judged<'_> {
             .cloned()
             .collect();
         faults.extend(budget::check(&self.docs, &self.strays, baseline));
-        faults.extend(refs::check(self.counted.refs, baseline));
+        faults.extend(refs::check(self.counted.refs, baseline, added));
         faults.extend(restates::check(&self.counted.restated, baseline));
         faults.extend(measurements::check(&self.counted.measured, baseline));
         faults.sort_by(|a, b| a["file"].as_str().cmp(&b["file"].as_str()));

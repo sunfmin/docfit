@@ -9,7 +9,7 @@ use crate::documents::{CONFIG, Refusal};
 use crate::tasks::Debt;
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The key of `docfit.toml`, from docfit 0.1.3, that lists the names whose
 /// `<name>#<digits>` cites the local tracker. While it is there the refs are
@@ -194,22 +194,63 @@ fn hold(next: &mut Baseline, file: &str, count: usize) {
     }
 }
 
+/// The lines (from 1) the change adds to each file, against its target: what
+/// `git diff` of the target shows added.
+pub(crate) type Added = BTreeMap<String, BTreeSet<usize>>;
+
+/// The files of `found` with more refs than `baseline` holds each at: the
+/// ones `check` faults, whose added lines it needs.
+pub(crate) fn over<'a>(found: &'a Found, baseline: Option<&Baseline>) -> Vec<&'a str> {
+    found
+        .iter()
+        .filter(|(file, refs)| refs.len() > baseline.map_or(0, |b| held(b, file)))
+        .map(|(file, _)| file.as_str())
+        .collect()
+}
+
 /// The `local_ref` faults of `found`: each file with more refs than
-/// `baseline` holds it at, naming the first ref past that count.
-pub(crate) fn check(found: &Found, baseline: Option<&Baseline>) -> Vec<Value> {
+/// `baseline` holds it at, naming the refs on the lines the change adds
+/// (`added`), or, when none is told apart that way (no target, `None`, or no
+/// added line holds one), every ref in the file.
+pub(crate) fn check(
+    found: &Found,
+    baseline: Option<&Baseline>,
+    added: Option<&Added>,
+) -> Vec<Value> {
     let mut faults = Vec::new();
-    for (file, refs) in found {
+    for file in over(found, baseline) {
+        let refs = &found[file];
         let limit = baseline.map_or(0, |b| held(b, file));
-        let Some(first) = refs.get(limit) else {
-            continue;
+        let lines = added.and_then(|a| a.get(file));
+        let new: Vec<&Ref> = refs
+            .iter()
+            .filter(|r| lines.is_some_and(|l| l.contains(&r.line)))
+            .collect();
+        let told = !new.is_empty();
+        let named = if told { new } else { refs.iter().collect() };
+        let list = named
+            .iter()
+            .map(|r| format!("`{}` at line {}", r.text, r.line))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let what = "replace it with what it points at: the person's words with who, date and where; or the command and the number it printed; or delete it. Not a tracker? `docfit help local-refs`";
+        let fix = if told {
+            let (cite, each) = match named.len() {
+                1 => ("cites", ""),
+                _ => ("each cite", "for each, "),
+            };
+            format!(
+                "{list} of `{file}`, added by the change, {cite} the local tracker, which only this host can open: {each}{what}"
+            )
+        } else {
+            format!(
+                "`{file}` holds {} local tracker refs, over the {limit} it is held at, and which of them the change added is not told (no target to diff against, or no added line holds one): {list}. Find the ones it added (`git diff`); for each, {what}",
+                refs.len()
+            )
         };
         faults.push(json!({
-            "file": file, "fault": "local_ref", "line": first.line, "ref": first.text,
-            "size": refs.len(), "limit": limit,
-            "fix": format!(
-                "`{}` at line {} of `{file}` cites the local tracker, which only this host can open: replace it with what it points at: the person's words with who, date and where; or the command and the number it printed; or delete it. Not a tracker? `docfit help local-refs`",
-                first.text, first.line
-            ),
+            "file": file, "fault": "local_ref", "refs": named,
+            "size": refs.len(), "limit": limit, "fix": fix,
         }));
     }
     faults

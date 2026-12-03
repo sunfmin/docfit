@@ -4,6 +4,7 @@
 use crate::cli::refusal;
 use crate::documents::Refusal;
 use crate::hot::Commit;
+use crate::refs::Added;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -189,4 +190,69 @@ pub(crate) fn ignored(top: &Path, wanted: &BTreeSet<String>) -> Result<Vec<Strin
     // It exits 1 when it matches none of them.
     let args = ["check-ignore", "--no-index", "--stdin", "-z"];
     Ok(paths(&fed(top, &args, input, &[0, 1])?))
+}
+
+/// Whether `git <args>` in `dir` exits 0.
+fn succeeds(dir: &Path, args: &[&str]) -> bool {
+    git(dir, args).is_ok()
+}
+
+/// The commit the change starts from: HEAD's merge base with its target,
+/// the branch it lands on. That is `origin/HEAD` (the remote's default
+/// branch), or factorium's `origin/proving` when HEAD forks from it later,
+/// as slimfit takes it; `None` with neither, or no HEAD.
+fn start(top: &Path) -> Option<String> {
+    let base = |target: &str| {
+        let out = git(top, &["merge-base", "HEAD", target]).ok()?;
+        Some(String::from_utf8_lossy(&out).trim().to_string())
+    };
+    match (base("origin/HEAD"), base("origin/proving")) {
+        (Some(main), Some(proving)) => Some(
+            if succeeds(top, &["merge-base", "--is-ancestor", &main, &proving]) {
+                proving
+            } else {
+                main
+            },
+        ),
+        (main, proving) => main.or(proving),
+    }
+}
+
+/// The lines (from 1) the working tree adds to each of `files` since the
+/// change's start (`start`), as `git diff` shows them added; `None` when
+/// there is no target, and, without asking git, when `files` is empty.
+pub(crate) fn added(top: &Path, files: &[&str]) -> Result<Option<Added>, Vec<Refusal>> {
+    let Some(from) = files.first().and_then(|_| start(top)) else {
+        return Ok(None);
+    };
+    let mut added = Added::new();
+    for file in files {
+        let path = format!(":(literal){file}");
+        let args = [
+            "diff",
+            "--no-ext-diff",
+            "--no-renames",
+            "-U0",
+            &from,
+            "--",
+            &path,
+        ];
+        let out = git(top, &args)?;
+        let lines = String::from_utf8_lossy(&out)
+            .lines()
+            .filter_map(|l| hunk(l.strip_prefix("@@ ")?))
+            .flatten()
+            .collect();
+        added.insert(file.to_string(), lines);
+    }
+    Ok(Some(added))
+}
+
+/// The lines a hunk header after its `@@ ` adds: `+<start>[,<count>]`,
+/// `count` 1 when not written.
+fn hunk(header: &str) -> Option<std::ops::Range<usize>> {
+    let new = header.split(' ').find_map(|w| w.strip_prefix('+'))?;
+    let (start, count) = new.split_once(',').unwrap_or((new, "1"));
+    let start: usize = start.parse().ok()?;
+    Some(start..start + count.parse::<usize>().ok()?)
 }
