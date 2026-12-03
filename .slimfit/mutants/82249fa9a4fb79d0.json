@@ -1,0 +1,7 @@
+{
+  "tree": "593fae8d02ef574f8e67541b49f3de992a7b7a79+d1fba762150c532c",
+  "picker": "codex:01a23ab9-da53-7052-8323-d75a45665e61:default",
+  "author": "claude-code:fd406d70-6420-581a-9f84-c95d61f484e0:opus",
+  "none": "The new test checks the exact collision, the next free number, and a clean result after renumbering, so every listed mutation of the collision or number-parsing logic would fail it.",
+  "added_lines": 31
+}

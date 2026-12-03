@@ -95,6 +95,37 @@ fn a_file_registered_under_two_kinds_is_red() {
 }
 
 #[test]
+fn two_adrs_with_one_number_are_red_and_distinct_numbers_pass() {
+    let toml = "[documents]\n\"docs/adr/*.md\" = \"adr\"\n";
+    let dir = repo(&[
+        ("docfit.toml", toml),
+        ("docs/adr/0005-admin-permissions.md", "# a\n"),
+        ("docs/adr/0005-html-rule.md", "# b\n"),
+        ("docs/adr/0007-later.md", "# c\n"),
+        ("docs/adr/template.md", "# t\n"),
+    ]);
+    let (code, answer) = check(dir.path());
+    assert_eq!(code, 1, "{answer}");
+    let faults = answer["faults"].as_array().unwrap();
+    assert_eq!(faults.len(), 1, "{answer}");
+    assert_eq!(faults[0]["fault"], "adr_number");
+    assert_eq!(faults[0]["file"], "docs/adr/0005-html-rule.md");
+    assert_eq!(faults[0]["other"], "docs/adr/0005-admin-permissions.md");
+    let fix = faults[0]["fix"].as_str().unwrap();
+    assert!(fix.contains("`0008`"), "{fix}");
+    assert!(fix.contains("docs/adr/0005-admin-permissions.md"), "{fix}");
+
+    std::fs::rename(
+        dir.path().join("docs/adr/0005-html-rule.md"),
+        dir.path().join("docs/adr/0008-html-rule.md"),
+    )
+    .unwrap();
+    git(dir.path(), &["add", "-A"]);
+    let (code, answer) = check(dir.path());
+    assert_eq!(code, 0, "{answer}");
+}
+
+#[test]
 fn an_unknown_kind_is_refused_with_the_kinds_listed() {
     let toml =
         "[documents]\n\"README.md\" = \"readme\"\n\"SPEC.md\" = \"spec\"\n\"x/*.md\" = \"notes\"\n";
