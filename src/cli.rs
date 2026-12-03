@@ -112,6 +112,7 @@ enum Cmd {
     /// - `faults`: in path order, each file that is not registered under exactly one kind, and each document over what it may be. Empty when there is none. Each has `file`, `fault` and `fix`:
     ///   - `unregistered`: no glob matches the file. `kinds` are the kinds it could be: the one its place says, such as `agent` for `CLAUDE.md` or a file in `docs/agents/`, otherwise every kind; `fix` is the line to add.
     ///   - `two_kinds`: globs of several kinds match it; `kinds` are those kinds.
+    ///   - `adr_number`: it is an `adr` whose number, the digits its file name starts with (`0005` of `docs/adr/0005-html-rule.md`), `other`, an `adr` earlier in path order, has too, so a citation `ADR 0005` names both. The fix: renumber the later of the two to land to the next free number, one past the highest any `adr` has, and update its citations. An `adr` whose name starts with no digits is not compared.
     ///   - `rehome_grew`: a file registered under no kind, held to rehome, is `size` bytes, over `limit`, the bytes the baseline holds it at. Held to rehome, a file registered under no kind is no `unregistered` fault.
     ///   - `over_budget`: its size in bytes, `size`, is over `limit`, its budget or, when the baseline holds it at more, that.
     ///   - `paragraph_too_long`: its paragraph starting at line `line` is `size` characters, over `limit`, as above. The fix is to split it, or to move part of it to its home (`docfit where` suggests one).

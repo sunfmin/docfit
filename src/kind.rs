@@ -154,3 +154,12 @@ impl Kind {
             .join(", ")
     }
 }
+
+/// The number of the ADR at `path`: the digits its file name starts with
+/// (`5` of `docs/adr/0005-html-rule.md`); none when it starts with none.
+pub(crate) fn adr_number(path: &str) -> Option<u32> {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name[..name.bytes().take_while(u8::is_ascii_digit).count()]
+        .parse()
+        .ok()
+}

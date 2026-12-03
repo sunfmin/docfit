@@ -99,8 +99,7 @@ pub(crate) struct Adr {
 impl Adr {
     /// The ADR at `path`, its title its first `# ` heading less any number.
     pub(crate) fn read(path: &str, text: &str) -> Adr {
-        let name = path.rsplit('/').next().unwrap_or(path);
-        let number = digits(name).parse().ok();
+        let number = crate::kind::adr_number(path);
         let heading = text
             .lines()
             .find_map(|l| l.strip_prefix("# "))

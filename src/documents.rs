@@ -312,7 +312,35 @@ pub(crate) fn check(config: &Config, files: &[String]) -> Answer {
             }
         }
     }
+    answer.faults.extend(adr_numbers(&answer.documents));
     answer
+}
+
+/// A fault for each ADR whose number an earlier one in path order already
+/// has: a citation `ADR <number>` would name both. An ADR whose file name
+/// starts with no digits has no number, and is not compared.
+fn adr_numbers(documents: &BTreeMap<String, Document>) -> Vec<Value> {
+    let numbered: Vec<(&String, u32)> = documents
+        .iter()
+        .filter(|(_, d)| d.kind == Kind::Adr)
+        .filter_map(|(f, _)| Some((f, crate::kind::adr_number(f)?)))
+        .collect();
+    let free = numbered.iter().map(|(_, n)| n + 1).max().unwrap_or(1);
+    let mut first: BTreeMap<u32, &String> = BTreeMap::new();
+    let mut faults = Vec::new();
+    for (file, number) in numbered {
+        let Some(other) = first.get(&number) else {
+            first.insert(number, file);
+            continue;
+        };
+        let fix = format!(
+            "`{file}` and `{other}` share the ADR number {number:0>4}: renumber the later to land of them to the next free number, `{free:0>4}`, and update its citations (`ADR {number:0>4}` that mean it)"
+        );
+        let mut fault = fault(file, "adr_number", &[Kind::Adr], fix);
+        fault["other"] = json!(other);
+        faults.push(fault);
+    }
+    faults
 }
 
 fn fault(file: &str, fault: &str, kinds: &[Kind], fix: String) -> Value {
