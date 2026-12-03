@@ -1,0 +1,10 @@
+{
+  "tree": "594fb250dec509d8d94fa1c4de21d7bc9862fbae+d1fba762150c532c",
+  "lines": 74,
+  "serves": "docfit#56",
+  "considered": "refs::check's own over-count loop (reused, no second scan), slimfit's target rule (taken, not a new --target flag), repo.rs's git helper (reused for merge-base and diff), and the tests' repo fixture (reused by forked)",
+  "reviewer": "codex:01a23b72-6dea-78d1-878a-4fd3a4b11f7b:default",
+  "author": "claude-code:742d69f7-d479-55bb-99d4-587399095ce7:opus",
+  "cut": "In src/cli.rs, src/survey.rs, src/refs.rs and src/repo.rs, pass the optional repo path into fault generation and handle over-limit refs in one pass, resolving the merge base once when the first file is over and asking Git for each such file’s added lines directly. Delete refs_over, the separate over-limit scan and the per-file map. In src/refs.rs, use a borrowed slice of all refs for the fallback instead of collecting them again. In tests/refs.rs, reuse the existing repo fixture in forked to initialize and stage the old tree, and share the target setup and commit commands across the new tests.",
+  "answer": "Made, keeping refs.rs pure: check takes a closure for a file's added lines, which repo::added builds (merge base found once, on the first file over its count; a diff per such file); refs_over, over and the Added map are deleted; the fallback filters refs in place rather than collecting twice; forked builds on the repo fixture and one commit helper serves all three new tests. 93 -> 74 lines net; the rest is the target rule (merge base of origin/HEAD vs origin/proving), the hunk parser and the two-branch fix text the issue asks for."
+}
