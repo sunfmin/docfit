@@ -15,7 +15,7 @@ use crate::survey::{Seen, Survey, baseline, config, must_read_then, tracked_text
 use crate::tasks;
 use agent_help::{Help, Topic};
 use clap::{FromArgMatches, Parser, Subcommand};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 
 /// The command finished and found nothing wrong.
@@ -314,7 +314,7 @@ enum Cmd {
         #[arg(verbatim_doc_comment)]
         file: PathBuf,
     },
-    /// Lists the repo's document debt as tasks: each file the baseline holds to rehome, each document it holds over its budget, each file it holds at a count of local refs, restatements or measurements, and each document most changes touch, with the steps that pay it.
+    /// Lists the repo's document debt as tasks, one per file: each file the baseline holds to rehome, each document it holds over its budget, each file it holds at a count of local refs, restatements or measurements, and each document most changes touch, with the steps that pay its debts.
     ///
     /// ## When to run it
     ///
@@ -331,14 +331,15 @@ enum Cmd {
     /// The shape of `slimfit next --all`'s and `truefit next --all`'s:
     ///
     /// - `by`: the docfit that read them, `docfit <version>`.
-    /// - `counts`: how many tasks of each kind there are, and `{const:MUST_READ}`: the bytes of the documents of the kind `agent` summed, which every agent reads on every turn. It is a trend, never a task or a fault: each of them has its own budget.
-    /// - `tasks`, with `--all`: every task, by kind in the order below, each in path order; without it, `task`: the first, or null. Each has:
-    ///   - `kind`: `rehome`, a file the baseline holds to rehome that is still registered under no kind; `over-budget`, a document the baseline holds over its budget that is still over it; `local-refs`, a file the baseline holds at a count of local tracker refs that still cites one; `restates`, a document it holds at a count of catalog strings or copied runs that still restates one; `measurement`, a document it holds at a count of measurements that still holds one (`docfit check --help`); `hot-file`, a registered document that is hot (above), held or not; or `{const:DROP}`, one task, on `{const:CONFIG}`, while it still has `{const:LOCAL_REFS}` (`docfit help {const:DROP}`), its `evidence` the names it lists. A file with several of these is a task of each.
-    ///   - `summary`: the file, and what it is.
+    /// - `counts`: how many debts of each kind there are (a task paying several counts in each), and `{const:MUST_READ}`: the bytes of the documents of the kind `agent` summed, which every agent reads on every turn. It is a trend, never a task or a fault: each of them has its own budget.
+    /// - `tasks`, with `--all`: every task, by its `kind` in the order below, each in path order; without it, `task`: the first, or null. Each has:
+    ///   - `kind`: the first of the kinds it `pays`.
+    ///   - `pays`: every kind of debt its file owes, in this order: `rehome`, a file the baseline holds to rehome that is still registered under no kind; `over-budget`, a document the baseline holds over its budget that is still over it; `local-refs`, a file the baseline holds at a count of local tracker refs that still cites one; `restates`, a document it holds at a count of catalog strings or copied runs that still restates one; `measurement`, a document it holds at a count of measurements that still holds one (`docfit check --help`); `hot-file`, a registered document that is hot (above), held or not; or `{const:DROP}`, one task, on `{const:CONFIG}`, while it still has `{const:LOCAL_REFS}` (`docfit help {const:DROP}`), its `evidence` the names it lists. A file owing several is one task paying each, so no file is in two tasks.
+    ///   - `summary`: the file, and what each debt is, `; ` between them.
     ///   - `files`: the one file, from the repo's top.
-    ///   - `steps`: how to pay it; the text `docfit help <kind>` prints, `docfit help rehome` for `rehome` and `over-budget`.
-    ///   - `accept`: what holds it done: after `docfit ratchet`, `docfit check` exits {const:EXIT_OK} and `{const:BASELINE}` no longer holds the file in what the task pays (to rehome: gone or registered under a kind; over its budget: within it; a count: down to 0). For `hot-file`, the document is within its kind's budget and `docfit check` exits {const:EXIT_OK}.
-    ///   - `evidence`: `held`, what the baseline holds it at, and what is found in it now: for `rehome` and `over-budget`, `size` (a file's bytes; a document's `bytes` and `paragraph`), for a document its `budget`, and `where`, `docfit where`'s answer on the file; for `local-refs`, `refs`, each `{"line", "ref"}`; for `restates`, `strings` and `copies`, each `{"line", "end", "found", "from"}`, `held` a count of each; for `measurement`, `measurements`, each `{"line", "found"}`, `line` where its paragraph starts. For `hot-file` there is no `held`: `share`, the share of the window it changed in, `changed` and `window`, the counts of it, `commits`, the last {const:HOT_SHOWN} commits that changed it, newest first, each `{"commit", "subject"}`, and its `size` and `budget`.
+    ///   - `steps`: how to pay it; the text `docfit help <kind>` prints, `docfit help rehome` for `rehome` and `over-budget`. A task whose kinds need several topics holds each topic's text in the order of `pays`, under a line `## docfit help <topic>`.
+    ///   - `accept`: what holds it done, each debt's, `; and ` between them: after `docfit ratchet`, `docfit check` exits {const:EXIT_OK} and `{const:BASELINE}` no longer holds the file in what the task pays (to rehome: gone or registered under a kind; over its budget: within it; a count: down to 0). For `hot-file`, the document is within its kind's budget and `docfit check` exits {const:EXIT_OK}.
+    ///   - `evidence`: under each kind it pays, `held`, what the baseline holds it at, and what is found in it now: for `rehome` and `over-budget`, `size` (a file's bytes; a document's `bytes` and `paragraph`), for a document its `budget`, and `where`, `docfit where`'s answer on the file; for `local-refs`, `refs`, each `{"line", "ref"}`; for `restates`, `strings` and `copies`, each `{"line", "end", "found", "from"}`, `held` a count of each; for `measurement`, `measurements`, each `{"line", "found"}`, `line` where its paragraph starts. For `hot-file` there is no `held`: `share`, the share of the window it changed in, `changed` and `window`, the counts of it, `commits`, the last {const:HOT_SHOWN} commits that changed it, newest first, each `{"commit", "subject"}`, and its `size` and `budget`.
     /// - `notes`: what was not looked for (without a baseline nothing is held, so there is no task), and always the trend of the total: `{const:MUST_READ} <n>, was <m> at <commit>, …`, `<m>` the agent documents' bytes at the commit `{const:BASELINE}` was last written in (`git log -1 -- {const:BASELINE}`), as its `docfit.toml` registers them; before a commit writes it beside a `docfit.toml`, that it is compared with nothing.
     /// - `next`: do the first task by its steps, or that there is nothing to do.
     ///
@@ -349,7 +350,7 @@ enum Cmd {
     ///   "by": "docfit 0.1.0",
     ///   "counts": { "rehome": 1, "over-budget": 0, "local-refs": 0, "restates": 0, "measurement": 0, "hot-file": 0, "must_read_bytes": 2310 },
     ///   "tasks": [
-    ///     { "kind": "rehome", "summary": "`SPEC.md` (15360 bytes) is registered under no kind, held to rehome: move its content to its homes", "files": ["SPEC.md"], "steps": "…", "accept": "…", "evidence": { "size": 15360, "held": 15360, "where": { "file": "SPEC.md", "kind": null, "paragraphs": ["…"] } } }
+    ///     { "kind": "rehome", "pays": ["rehome"], "summary": "`SPEC.md` (15360 bytes) is registered under no kind, held to rehome: move its content to its homes", "files": ["SPEC.md"], "steps": "…", "accept": "…", "evidence": { "rehome": { "size": 15360, "held": 15360, "where": { "file": "SPEC.md", "kind": null, "paragraphs": ["…"] } } } }
     ///   ],
     ///   "notes": ["must_read_bytes 2310, was 1980 at 3f2a9c1, the commit .docfit/baseline.json was last written in"],
     ///   "next": "do the first task by its steps, then its accept, and commit; then `docfit next` again"
@@ -691,15 +692,35 @@ fn next(repo: Option<PathBuf>, all: bool) -> Result<(String, i32), Vec<Refusal>>
     );
     let mut tasks = Vec::new();
     for task in listed {
-        // A rehome's steps start from `docfit where`: its answer is evidence.
-        let (file, mut evidence) = (task.debt.file, task.debt.evidence);
-        if task.topic == tasks::REHOME {
-            let text = tracked_text(&top, file).map_err(|r| vec![r])?;
-            evidence["where"] = seen.place(file, &text);
+        let file = task.file;
+        let (mut kinds, mut summaries, mut accepts) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut topics, mut evidence) = (Vec::new(), Map::new());
+        for mut pays in task.pays {
+            // A rehome's steps start from `docfit where`: its answer is evidence.
+            if pays.topic == tasks::REHOME {
+                let text = tracked_text(&top, file).map_err(|r| vec![r])?;
+                pays.evidence["where"] = seen.place(file, &text);
+            }
+            if !topics.contains(&pays.topic) {
+                topics.push(pays.topic);
+            }
+            kinds.push(pays.kind);
+            summaries.push(pays.summary);
+            accepts.push(pays.accept);
+            evidence.insert(pays.kind.to_string(), pays.evidence);
         }
+        // One topic's steps are its text; several are each under its name.
+        let steps = match topics[..] {
+            [topic] => steps(topic),
+            _ => topics
+                .iter()
+                .map(|t| format!("## docfit help {t}\n\n{}", steps(t)))
+                .collect::<Vec<_>>()
+                .join("\n\n"),
+        };
         tasks.push(json!({
-            "kind": task.kind, "summary": task.debt.summary, "files": [file],
-            "steps": steps(task.topic), "accept": task.accept, "evidence": evidence,
+            "kind": kinds[0], "pays": kinds, "summary": summaries.join("; "), "files": [file],
+            "steps": steps, "accept": accepts.join("; and "), "evidence": evidence,
         }));
     }
     let must_read = judged.must_read();

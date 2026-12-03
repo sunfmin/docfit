@@ -283,7 +283,10 @@ fn a_repo_on_local_issue_refs_is_green_the_day_it_upgrades_and_the_drop_tasks_st
     let task = &answer["tasks"][0];
     assert_eq!(task["kind"], "drop-local-issue-refs");
     assert_eq!(task["files"], json!(["docfit.toml"]));
-    assert_eq!(task["evidence"], json!({"local_issue_refs": ["mill"]}));
+    assert_eq!(
+        task["evidence"],
+        json!({"drop-local-issue-refs": {"local_issue_refs": ["mill"]}})
+    );
     let steps = task["steps"].as_str().unwrap();
     assert!(
         steps.contains("docfit ratchet --local-refs") && !steps.contains("{const:"),

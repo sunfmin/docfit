@@ -30,8 +30,18 @@ fn indebted() -> tempfile::TempDir {
     dir
 }
 
+/// That no file is in the `files` of two tasks of `answer`.
+fn one_task_per_file(answer: &Value) {
+    let mut seen = std::collections::HashSet::new();
+    for task in answer["tasks"].as_array().unwrap() {
+        for file in task["files"].as_array().unwrap() {
+            assert!(seen.insert(file.clone()), "{file} twice: {answer}");
+        }
+    }
+}
+
 #[test]
-fn a_baseline_with_debt_answers_one_task_of_each_kind() {
+fn a_baseline_with_debt_answers_one_task_per_file_paying_each_of_its_kinds() {
     let dir = indebted();
     let (code, answer) = docfit(dir.path(), &["next", "--all"]);
     assert_eq!(code, 0, "{answer}");
@@ -40,52 +50,41 @@ fn a_baseline_with_debt_answers_one_task_of_each_kind() {
         answer["counts"],
         json!({ "drop-local-issue-refs": 0, "rehome": 1, "over-budget": 1, "local-refs": 1, "restates": 1, "measurement": 1, "hot-file": 0, "must_read_bytes": 0 })
     );
+    one_task_per_file(&answer);
     let tasks = answer["tasks"].as_array().unwrap();
-    assert_eq!(tasks.len(), 5, "{answer}");
+    assert_eq!(tasks.len(), 2, "{answer}");
 
     let rehome = &tasks[0];
     assert_eq!(rehome["kind"], "rehome");
+    assert_eq!(rehome["pays"], json!(["rehome"]));
     assert_eq!(rehome["files"], json!(["SPEC.md"]));
-    assert_eq!(rehome["evidence"]["size"], rehome["evidence"]["held"]);
-    assert_eq!(rehome["evidence"]["where"]["file"], "SPEC.md");
-    assert_eq!(rehome["evidence"]["where"]["paragraphs"][0]["home"], "adr");
+    let evidence = &rehome["evidence"]["rehome"];
+    assert_eq!(evidence["size"], evidence["held"]);
+    assert_eq!(evidence["where"]["file"], "SPEC.md");
+    assert_eq!(evidence["where"]["paragraphs"][0]["home"], "adr");
     let accept = rehome["accept"].as_str().unwrap();
     assert!(
         accept.contains("docfit ratchet") && accept.contains("`SPEC.md`"),
         "{accept}"
     );
 
-    let over = &tasks[1];
-    assert_eq!(over["kind"], "over-budget");
-    assert_eq!(over["files"], json!(["README.md"]));
-    assert_eq!(over["evidence"]["budget"]["bytes"], 4096);
-    assert!(over["evidence"]["size"]["bytes"].as_u64().unwrap() > 4096);
-    assert!(over["evidence"]["held"]["bytes"].is_u64(), "{over}");
-    assert_eq!(over["evidence"]["where"]["kind"], "readme");
-    assert_eq!(over["evidence"]["where"]["paragraphs"][0]["home"], "delete");
-
-    assert_eq!(rehome["steps"], over["steps"]);
-    for (task, kind) in tasks[2..]
-        .iter()
-        .zip(["local-refs", "restates", "measurement"])
-    {
-        assert_eq!(task["kind"], kind);
-        assert_eq!(task["files"], json!(["README.md"]));
-        let steps = task["steps"].as_str().unwrap();
-        assert!(help(dir.path(), kind).contains(steps), "{kind}: {steps}");
-        let accept = task["accept"].as_str().unwrap();
-        assert!(
-            accept.contains("docfit ratchet") && accept.contains("`README.md`"),
-            "{accept}"
-        );
-        assert!(task["evidence"]["where"].is_null(), "{task}");
-    }
+    let readme = &tasks[1];
+    let kinds = ["over-budget", "local-refs", "restates", "measurement"];
+    assert_eq!(readme["kind"], "over-budget");
+    assert_eq!(readme["pays"], json!(kinds));
+    assert_eq!(readme["files"], json!(["README.md"]));
+    let over = &readme["evidence"]["over-budget"];
+    assert_eq!(over["budget"]["bytes"], 4096);
+    assert!(over["size"]["bytes"].as_u64().unwrap() > 4096);
+    assert!(over["held"]["bytes"].is_u64(), "{over}");
+    assert_eq!(over["where"]["kind"], "readme");
+    assert_eq!(over["where"]["paragraphs"][0]["home"], "delete");
     assert_eq!(
-        tasks[2]["evidence"],
+        readme["evidence"]["local-refs"],
         json!({ "refs": [{ "line": 3, "ref": "proj#7" }], "held": 1 })
     );
     assert_eq!(
-        tasks[3]["evidence"],
+        readme["evidence"]["restates"],
         json!({
             "strings": [],
             "copies": [{ "line": 7, "end": 10, "found": "fn main() {", "from": "src/a.rs:2" }],
@@ -93,13 +92,74 @@ fn a_baseline_with_debt_answers_one_task_of_each_kind() {
         })
     );
     assert_eq!(
-        tasks[4]["evidence"],
+        readme["evidence"]["measurement"],
         json!({ "measurements": [{ "line": 5, "found": "2 min" }], "held": 1 })
     );
-    let steps = tasks[2]["steps"].as_str().unwrap();
+    let summary = readme["summary"].as_str().unwrap();
+    let accept = readme["accept"].as_str().unwrap();
+    for holds in [
+        "over its budget",
+        "at a count of local refs",
+        "at a count of restatements",
+        "at a count of measurements",
+    ] {
+        assert!(accept.contains(holds), "{holds}: {accept}");
+    }
+    for names in ["over 4096", "local tracker", "restates", "measured numbers"] {
+        assert!(summary.contains(names), "{names}: {summary}");
+    }
+    // Each kind's steps, in the order of its kinds, under its topic's name.
+    let steps = readme["steps"].as_str().unwrap();
+    let mut at = 0;
+    for topic in ["rehome", "local-refs", "restates", "measurement"] {
+        let head = format!("## docfit help {topic}\n\n");
+        let found = at
+            + steps[at..]
+                .find(&head)
+                .unwrap_or_else(|| panic!("{topic}: {steps}"));
+        let text = steps[found + head.len()..]
+            .split("\n\n## docfit help ")
+            .next()
+            .unwrap();
+        assert!(help(dir.path(), topic).contains(text), "{topic}: {text}");
+        at = found + head.len();
+    }
     assert!(steps.contains("factorium issue show"), "{steps}");
     let (_, first) = docfit(dir.path(), &["next"]);
     assert_eq!(first["task"], *rehome);
+}
+
+#[test]
+fn a_document_over_its_budget_and_at_a_count_of_local_refs_is_one_task() {
+    let readme = format!(
+        "# Readme\n\nAs proj#7 asked.\n\n{}\n",
+        "Words run on. ".repeat(400).trim_end()
+    );
+    let dir = repo(&[
+        ("docfit.toml", "[documents]\n\"README.md\" = \"readme\"\n"),
+        ("README.md", &readme),
+    ]);
+    assert_eq!(docfit(dir.path(), &["init"]).0, 0);
+    let (code, answer) = docfit(dir.path(), &["next", "--all"]);
+    assert_eq!(code, 0, "{answer}");
+    one_task_per_file(&answer);
+    assert_eq!(answer["counts"]["over-budget"], 1, "{answer}");
+    assert_eq!(answer["counts"]["local-refs"], 1, "{answer}");
+    let tasks = answer["tasks"].as_array().unwrap();
+    assert_eq!(tasks.len(), 1, "{answer}");
+    let task = &tasks[0];
+    assert_eq!(task["kind"], "over-budget");
+    assert_eq!(task["pays"], json!(["over-budget", "local-refs"]));
+    assert!(
+        task["evidence"]["over-budget"]["size"].is_object(),
+        "{task}"
+    );
+    assert_eq!(task["evidence"]["local-refs"]["held"], 1, "{task}");
+    let accept = task["accept"].as_str().unwrap();
+    assert!(
+        accept.contains("over its budget") && accept.contains("at a count of local refs"),
+        "{accept}"
+    );
 }
 
 /// What `docfit help <topic>` prints.
@@ -116,6 +176,7 @@ fn the_steps_are_the_text_help_rehome_prints_and_put_the_map_in_the_commit() {
     let dir = indebted();
     let (_, answer) = docfit(dir.path(), &["next", "--all"]);
     let steps = answer["tasks"][0]["steps"].as_str().unwrap();
+    assert!(!steps.contains("## docfit help"), "one topic: {steps}");
     let help = help(dir.path(), "rehome");
     assert!(help.contains(steps), "{help}\n---\n{steps}");
     assert!(steps.contains("The commit that removes the content carries the map in its message"));
@@ -239,10 +300,11 @@ const REGISTERED: &str =
 fn hot(dir: &std::path::Path) -> Vec<Value> {
     let (code, answer) = docfit(dir, &["next", "--all"]);
     assert_eq!(code, 0, "{answer}");
+    one_task_per_file(&answer);
     let tasks = answer["tasks"].as_array().unwrap();
     let hot: Vec<Value> = tasks
         .iter()
-        .filter(|t| t["kind"] == "hot-file")
+        .filter(|t| t["pays"].as_array().unwrap().contains(&json!("hot-file")))
         .cloned()
         .collect();
     assert_eq!(answer["counts"]["hot-file"], hot.len(), "{answer}");
@@ -256,7 +318,7 @@ fn a_document_changed_in_more_than_a_quarter_of_the_last_100_commits_is_a_hot_fi
     assert_eq!(hot.len(), 1, "{hot:?}");
     let task = &hot[0];
     assert_eq!(task["files"], json!(["HOT.md"]));
-    let evidence = &task["evidence"];
+    let evidence = &task["evidence"]["hot-file"];
     assert_eq!(
         (
             &evidence["share"],

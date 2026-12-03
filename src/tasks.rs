@@ -1,12 +1,13 @@
-//! Decides `docfit next`: the debt the baseline holds, as tasks, each with
-//! its kind, the help topic whose steps pay it, and its accept. A file held
-//! to rehome that is still registered under no kind is a `rehome` task; a
-//! document held over its budget that is still over it is an `over-budget`
-//! task. A file held at a count of local refs, restatements or measurements
-//! that still holds one is a task too, its debt decided where its count is;
-//! a hot document is one, which no baseline holds; and a `docfit.toml` that
-//! still lists `local_issue_refs` is one. Pure: the files judged, the
-//! baseline and the history arrive as arguments.
+//! Decides `docfit next`: the debt the baseline holds, as tasks, one per
+//! file, each paying every debt of its file: the kind of each, the help
+//! topic whose steps pay it, and its accept. A file held to rehome that is
+//! still registered under no kind owes `rehome`; a document held over its
+//! budget that is still over it owes `over-budget`. A file held at a count
+//! of local refs, restatements or measurements that still holds one owes
+//! that, its debt decided where its count is; a hot document owes
+//! `hot-file`, which no baseline holds; and a `docfit.toml` that still lists
+//! `local_issue_refs` owes the drop. Pure: the files judged, the baseline
+//! and the history arrive as arguments.
 
 use crate::budget::{BASELINE, Baseline, Held, Measured, Rehome, Size, Stray};
 use crate::cli::EXIT_OK;
@@ -22,17 +23,27 @@ pub(crate) const REHOME: &str = "rehome";
 /// The kind of `docfit next`'s task to drop `local_issue_refs`.
 pub(crate) const DROP: &str = "drop-local-issue-refs";
 
-/// One task of `docfit next`: its kind, the topic of `docfit help` whose
-/// steps pay it, its debt, and when it is done.
+/// One task of `docfit next`: a file and every debt of it, in the order of
+/// their kinds, the first its kind.
 pub(crate) struct Task<'a> {
+    pub(crate) file: &'a str,
+    pub(crate) pays: Vec<Pays>,
+}
+
+/// One debt a task pays: its kind, the topic of `docfit help` whose steps
+/// pay it, a line saying what it is, what was measured of it, and when it
+/// is done.
+pub(crate) struct Pays {
     pub(crate) kind: &'static str,
     pub(crate) topic: &'static str,
-    pub(crate) debt: Debt<'a>,
+    pub(crate) summary: String,
+    pub(crate) evidence: Value,
     pub(crate) accept: String,
 }
 
-/// Every task of `judged`'s debt, in the order `docfit next` answers them,
-/// and each kind's count of them.
+/// Every task of `judged`'s debt, one per file, in the order `docfit next`
+/// answers them (by the kind of its first debt, then in path order), and
+/// each kind's count of debts.
 pub(crate) fn list<'a>(
     judged: &Judged<'a>,
     held: &Baseline,
@@ -68,23 +79,36 @@ pub(crate) fn list<'a>(
         ),
         ("hot-file", "hot-file", None, hot::debt(docs, history, hot)),
     ];
-    let (mut tasks, mut counts) = (Vec::new(), Map::new());
+    let (mut tasks, mut counts) = (Vec::<Task<'a>>::new(), Map::new());
+    let mut add = |file: &'a str, pays: Pays| match tasks.iter_mut().find(|t| t.file == file) {
+        Some(task) => task.pays.push(pays),
+        None => tasks.push(Task {
+            file,
+            pays: vec![pays],
+        }),
+    };
     let listed = match rule {
         refs::Rule::Listed(names) => Some(names),
         refs::Rule::Unlisted(_) => None,
     };
     counts.insert(DROP.to_string(), json!(usize::from(listed.is_some())));
     if let Some(names) = listed {
-        tasks.push(Task {
-            kind: DROP,
-            topic: DROP,
-            debt: Debt {
-                file: CONFIG,
-                summary: format!("{CONFIG} still lists `{}`, docfit 0.1.3's: a ref to a name it does not list, such as a checkout added or gone since, goes uncounted; drop it for the rule, which needs no list", refs::KEY),
+        add(
+            CONFIG,
+            Pays {
+                kind: DROP,
+                topic: DROP,
+                summary: format!(
+                    "{CONFIG} still lists `{}`, docfit 0.1.3's: a ref to a name it does not list, such as a checkout added or gone since, goes uncounted; drop it for the rule, which needs no list",
+                    refs::KEY
+                ),
                 evidence: json!({ refs::KEY: names }),
+                accept: format!(
+                    "{CONFIG} has no `{}`, and `docfit check` exits {EXIT_OK}",
+                    refs::KEY
+                ),
             },
-            accept: format!("{CONFIG} has no `{}`, and `docfit check` exits {EXIT_OK}", refs::KEY),
-        });
+        );
     }
     for (kind, topic, holds, debts) in debts {
         counts.insert(kind.to_string(), json!(debts.len()));
@@ -95,16 +119,20 @@ pub(crate) fn list<'a>(
                     debt.file
                 ),
                 None => format!(
-                    "`{}` is within its kind's budget (`evidence.budget`), and `docfit check` exits {EXIT_OK}",
+                    "`{}` is within its kind's budget (`evidence.{kind}.budget`), and `docfit check` exits {EXIT_OK}",
                     debt.file
                 ),
             };
-            tasks.push(Task {
-                kind,
-                topic,
-                debt,
-                accept,
-            });
+            add(
+                debt.file,
+                Pays {
+                    kind,
+                    topic,
+                    summary: debt.summary,
+                    evidence: debt.evidence,
+                    accept,
+                },
+            );
         }
     }
     (tasks, counts)
