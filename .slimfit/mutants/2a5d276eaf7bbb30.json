@@ -1,0 +1,22 @@
+{
+  "tree": "e4cb2b068d097df5fcbf8ddb651fa06402191e8b+d1fba762150c532c",
+  "picker": "codex:01a23a78-59e0-74d0-99cc-1e7a90f4a9c1:default",
+  "author": "claude-code:52305cab-2312-5f13-98c4-425c8bfed8dc:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/refs.rs:146:17: replace || with && in find",
+        "why": "The new quote fixtures all put digits after `#`, so they would miss a bare `c#` slipping past the guard.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/refs.rs:146:74: replace || with && in find",
+        "why": "The new fixtures never put a letter or underscore immediately after the digits, so they would miss `c#3x` or `c#3_` being counted as refs.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 19
+}

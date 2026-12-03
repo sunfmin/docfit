@@ -108,14 +108,32 @@ fn name_at(line: &str, i: usize, rule: &Rule) -> Option<usize> {
     }
 }
 
-/// The local refs in `text`, in order: `<name>#<digits>`, not run on by a
-/// letter, digit or `_` after it, and not in a URL (a word with `://`).
+/// Whether byte `i` of `line` is inside a double-quoted string literal: after
+/// an odd count of unescaped `"` (a `\\` escapes the char after it).
+fn quoted(line: &str, i: usize) -> bool {
+    let (mut inside, mut escaped) = (false, false);
+    for c in line[..i].chars() {
+        match (escaped, c) {
+            (true, _) => escaped = false,
+            (false, '\\') => escaped = true,
+            (false, '"') => inside = !inside,
+            _ => {}
+        }
+    }
+    inside
+}
+
+/// The local refs in `text`, the text of `file`, in order: `<name>#<digits>`,
+/// not run on by a letter, digit or `_` after it, not in a URL (a word with
+/// `://`), and, in a file that is not Markdown (`.md`), not inside a
+/// double-quoted string literal on its line (`quoted`): that is test data.
 /// By the rule (`Unlisted`), `<name>` is `[a-z][a-z0-9_-]*`, not one it
 /// lists, and not after a letter, a digit, `/` (an owner's,
 /// `sunfmin/lore#25`), `.` (`a.md#3`), `:` or `{` (`{closure#0}`). By a list
 /// (`Listed`), `<name>` is one it lists, not run on by a name's char before
 /// it, and not after a `/`.
-pub(crate) fn find(text: &str, rule: &Rule) -> Vec<Ref> {
+pub(crate) fn find(file: &str, text: &str, rule: &Rule) -> Vec<Ref> {
+    let code = !file.ends_with(".md");
     let mut out = Vec::new();
     for (n, line) in text.lines().enumerate() {
         for (i, _) in line.match_indices('#') {
@@ -124,7 +142,10 @@ pub(crate) fn find(text: &str, rule: &Rule) -> Vec<Ref> {
                     .trim_start_matches(|c: char| c.is_ascii_digit())
                     .len();
             let end = i + 1 + digits;
-            if digits == 0 || line[end..].starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+            if digits == 0
+                || line[end..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+                || (code && quoted(line, i))
+            {
                 continue;
             }
             let Some(start) = name_at(line, i, rule) else {
@@ -264,6 +285,6 @@ pub(crate) fn adopted(baseline: &Baseline) -> bool {
     baseline.values().any(|h| count(h) > 0)
 }
 
-// The tests' inputs are the detector's test data, refs as written; `docfit.toml` ignores them.
+// The tests' inputs are the detector's test data, its refs in string literals, which it reads as none.
 #[cfg(test)]
 mod tests;

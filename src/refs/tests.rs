@@ -1,7 +1,14 @@
 use super::*;
 
+fn found_in(file: &str, text: &str, rule: &Rule) -> Vec<(usize, String)> {
+    find(file, text, rule)
+        .into_iter()
+        .map(|r| (r.line, r.text))
+        .collect()
+}
+
 fn found(text: &str, rule: &Rule) -> Vec<(usize, String)> {
-    find(text, rule)
+    find("a.md", text, rule)
         .into_iter()
         .map(|r| (r.line, r.text))
         .collect()
@@ -68,4 +75,39 @@ fn by_the_rule_an_owner_a_url_a_path_a_symbol_or_a_named_non_tracker_is_no_ref()
     ] {
         assert_eq!(refs(text), [], "{text}");
     }
+}
+
+fn in_code(text: &str) -> Vec<(usize, String)> {
+    found_in("tests/a.rs", text, &Rule::Unlisted(vec![]))
+}
+
+#[test]
+fn in_a_code_file_a_ref_in_a_string_literal_is_test_data_and_one_in_a_comment_is_a_ref() {
+    assert_eq!(in_code("assert_eq!(x, [\"c#3\"]);"), []);
+    assert_eq!(in_code("// see c#3"), [(1, "c#3".into())]);
+    assert_eq!(
+        in_code("f(\"a#1\", b#2, \"c#3\") // d#4"),
+        [(1, "b#2".into()), (1, "d#4".into())]
+    );
+    let names = vec!["c".to_string()];
+    assert_eq!(
+        found_in("tests/a.rs", "[\"c#3\"]", &Rule::Listed(names)),
+        []
+    );
+}
+
+#[test]
+fn an_escaped_quote_does_not_end_a_literal_nor_open_one() {
+    assert_eq!(in_code("\"say \\\"x\\\" c#3\""), []);
+    assert_eq!(in_code("\"a\\\\\" c#3"), [(1, "c#3".into())]);
+    assert_eq!(in_code("\\\" c#3"), [(1, "c#3".into())]);
+}
+
+#[test]
+fn a_literal_ends_with_its_line_and_markdown_reads_quotes_as_text() {
+    assert_eq!(in_code("\"open\nc#3"), [(2, "c#3".into())]);
+    assert_eq!(
+        found_in("docs/a.md", "\"c#3\"", &Rule::Unlisted(vec![])),
+        [(1, "c#3".into())]
+    );
 }
