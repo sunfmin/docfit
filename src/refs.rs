@@ -235,12 +235,8 @@ pub(crate) fn check(
             .join(", ");
         let what = "replace it with what it points at: the person's words with who, date and where; or the command and the number it printed; or delete it. Not a tracker? `docfit help local-refs`";
         let fix = if told {
-            let (cite, each) = match named.len() {
-                1 => ("cites", ""),
-                _ => ("each cite", "for each, "),
-            };
             format!(
-                "{list} of `{file}`, added by the change, {cite} the local tracker, which only this host can open: {each}{what}"
+                "{list} of `{file}`: the change added each, and each cites the local tracker, which only this host can open: {what}"
             )
         } else {
             format!(

@@ -485,7 +485,7 @@ fn over_its_held_count_the_fault_names_the_ref_the_change_added_not_the_files_la
     let fix = fault["fix"].as_str().unwrap();
     assert!(
         fix.starts_with(
-            "`rollmind#3` at line 1 of `src/a.rs`, added by the change, cites the local tracker"
+            "`rollmind#3` at line 1 of `src/a.rs`: the change added each, and each cites the local tracker"
         ),
         "{fix}"
     );
