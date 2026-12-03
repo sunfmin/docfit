@@ -73,8 +73,8 @@ pub(crate) fn tracked(top: &Path) -> Result<Vec<String>, Vec<Refusal>> {
 }
 
 /// The last `n` commits of HEAD's first-parent history, newest first, each
-/// with the files it changed against its first parent; none before the
-/// first commit.
+/// with the files it changed against its first parent and those of them it
+/// left smaller in bytes; none before the first commit.
 pub(crate) fn history(top: &Path, n: usize) -> Result<Vec<Commit>, Vec<Refusal>> {
     if git(top, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_err() {
         return Ok(Vec::new());
@@ -88,27 +88,62 @@ pub(crate) fn history(top: &Path, n: usize) -> Result<Vec<Commit>, Vec<Refusal>>
             "log",
             "--first-parent",
             "-m",
-            "--name-only",
+            "--raw",
             "--format=%x00%h %s",
             &n,
             "HEAD",
         ],
     )?;
     let out = String::from_utf8_lossy(&out);
-    Ok(out
+    // Each commit: its header, and each file it changed with its blob before
+    // and after (`:<mode> <mode> <before> <after> <status>\t<path>[\t<to>]`).
+    let commits: Vec<_> = out
         .split('\0')
         .filter(|c| !c.is_empty())
         .map(|c| {
-            let (header, files) = c.split_once('\n').unwrap_or((c, ""));
+            let (header, raw) = c.split_once('\n').unwrap_or((c, ""));
+            let files = raw
+                .lines()
+                .filter_map(|l| {
+                    let (meta, paths) = l.strip_prefix(':')?.split_once('\t')?;
+                    let mut meta = meta.split(' ').skip(2);
+                    let (before, after) = (meta.next()?, meta.next()?);
+                    let path = paths.rsplit('\t').next()?;
+                    Some((before, after, path.to_string()))
+                })
+                .collect::<Vec<_>>();
+            (header, files)
+        })
+        .collect();
+    let blobs: BTreeSet<&str> = commits
+        .iter()
+        .flat_map(|(_, files)| files.iter().flat_map(|(b, a, _)| [*b, *a]))
+        .collect();
+    // `git cat-file` answers a line for each blob in order: its bytes, or
+    // that it is missing (a file added or deleted).
+    let input: String = blobs.iter().map(|b| format!("{b}\n")).collect();
+    let batch = ["cat-file", "--batch-check=%(objectsize)"];
+    let out = fed(top, &batch, input.into_bytes(), &[0])?;
+    let sizes: BTreeMap<&str, usize> = (blobs.iter())
+        .zip(String::from_utf8_lossy(&out).lines())
+        .filter_map(|(blob, size)| Some((*blob, size.parse().ok()?)))
+        .collect();
+    let shrank = |before: &str, after: &str| {
+        (sizes.get(before).zip(sizes.get(after))).is_some_and(|(b, a)| a < b)
+    };
+    Ok(commits
+        .into_iter()
+        .map(|(header, files)| {
             let (commit, subject) = header.split_once(' ').unwrap_or((header, ""));
             Commit {
                 commit: commit.to_string(),
                 subject: subject.to_string(),
-                files: files
-                    .lines()
-                    .filter(|l| !l.is_empty())
-                    .map(str::to_string)
+                shrank: files
+                    .iter()
+                    .filter(|(before, after, _)| shrank(before, after))
+                    .map(|(_, _, path)| path.clone())
                     .collect(),
+                files: files.into_iter().map(|(_, _, path)| path).collect(),
             }
         })
         .collect())

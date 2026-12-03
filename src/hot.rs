@@ -1,5 +1,7 @@
 //! Decides `docfit next`'s `hot-file` tasks: a registered document changed in
-//! more than a share of the last commits of HEAD's first-parent history.
+//! more than a share of the last commits of HEAD's first-parent history,
+//! counted only after the newest of them that shrank it, so the task that cut
+//! it cools it.
 //! Being hot is a signal, not a fault, so `docfit check` never reads it. Pure:
 //! the history and the documents measured arrive as arguments.
 
@@ -53,23 +55,30 @@ pub(crate) fn read(value: Option<&toml::Value>) -> Result<Hot, Refusal> {
         })
 }
 
-/// One first-parent commit: its short hash, its subject, and the files it
-/// changed against its first parent.
+/// One first-parent commit: its short hash, its subject, the files it
+/// changed against its first parent, and those of them it left with fewer
+/// bytes than its first parent held.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Commit {
     pub(crate) commit: String,
     pub(crate) subject: String,
     pub(crate) files: Vec<String>,
+    pub(crate) shrank: Vec<String>,
 }
 
 /// Each of `docs` changed in more than `hot.share` of `hot.window` commits of
-/// `history` (newest first, at most `hot.window` of them), in path order. The
-/// share is of the window, so a young repo's few commits make nothing hot.
+/// `history` (newest first, at most `hot.window` of them), in path order,
+/// counting only the commits after the newest that shrank it. The share is
+/// of the window, so a young repo's few commits, or the few since a shrink,
+/// make nothing hot.
 pub(crate) fn debt<'a>(docs: &[Measured<'a>], history: &[Commit], hot: Hot) -> Vec<Debt<'a>> {
     let history = &history[..history.len().min(hot.window)];
     let mut out = Vec::new();
     for doc in docs {
-        let changes: Vec<&Commit> = history
+        let shrink = history
+            .iter()
+            .position(|c| c.shrank.iter().any(|f| f == doc.file));
+        let changes: Vec<&Commit> = history[..shrink.unwrap_or(history.len())]
             .iter()
             .filter(|c| c.files.iter().any(|f| f == doc.file))
             .collect();
@@ -81,10 +90,12 @@ pub(crate) fn debt<'a>(docs: &[Measured<'a>], history: &[Commit], hot: Hot) -> V
             .take(SHOWN)
             .map(|c| json!({ "commit": c.commit, "subject": c.subject }))
             .collect();
+        let since = shrink.map(|i| &history[i].commit);
+        let after = since.map_or(String::new(), |c| format!(", after {c} shrank it"));
         out.push(Debt {
             files: vec![doc.file],
             summary: format!(
-                "`{}` changed in {} of the last {} first-parent commits, more than {}: move what the changes added to its homes, so the next change need not touch it",
+                "`{}` changed in {} of the last {} first-parent commits{after}, more than {}: move what the changes added to its homes, so the next change need not touch it",
                 doc.file,
                 changes.len(),
                 hot.window,
@@ -94,6 +105,7 @@ pub(crate) fn debt<'a>(docs: &[Measured<'a>], history: &[Commit], hot: Hot) -> V
                 "share": changes.len() as f64 / hot.window as f64,
                 "changed": changes.len(),
                 "window": hot.window,
+                "since": since,
                 "commits": shown,
                 "size": doc.size,
                 "budget": doc.budget,
@@ -124,13 +136,61 @@ mod tests {
 
     /// `n` commits, newest first, the `i`th changing `A.md` when `a(i)`.
     fn history(n: usize, a: impl Fn(usize) -> bool) -> Vec<Commit> {
+        shrunk(n, a, |_| false)
+    }
+
+    /// As [`history`], the `i`th also shrinking `A.md` when `s(i)`.
+    fn shrunk(n: usize, a: impl Fn(usize) -> bool, s: impl Fn(usize) -> bool) -> Vec<Commit> {
         (0..n)
             .map(|i| Commit {
                 commit: format!("c{i}"),
                 subject: format!("change {i}"),
-                files: if a(i) { vec!["A.md".into()] } else { vec![] },
+                files: if a(i) || s(i) {
+                    vec!["A.md".into()]
+                } else {
+                    vec![]
+                },
+                shrank: if s(i) { vec!["A.md".into()] } else { vec![] },
             })
             .collect()
+    }
+
+    #[test]
+    fn the_count_starts_after_the_newest_commit_that_shrank_the_document() {
+        let docs = [doc("A.md")];
+        // 40 changes, the 30 newest after c40 shrank it (hot today), then c5
+        // shrinks it (a paid task) and 5 more change it: 5 counted, not hot.
+        let before = |i: usize| (6..36).contains(&i) || (41..50).contains(&i);
+        let paid = shrunk(100, |i| i < 5 || before(i), |i| i == 5 || i == 40);
+        assert_eq!(debt(&docs, &paid, Hot::default()), vec![]);
+        // 26 changes after c26 shrank it: hot again, counted from it.
+        let again = shrunk(100, |i| i < 26 || (27..41).contains(&i), |i| i == 26);
+        let hot = debt(&docs, &again, Hot::default());
+        assert_eq!(hot[0].evidence["changed"], 26);
+        assert_eq!(hot[0].evidence["share"], 0.26);
+        assert_eq!(hot[0].evidence["window"], 100);
+        assert_eq!(hot[0].evidence["since"], "c26");
+        // A shrink of another document is not this one's.
+        let other: Vec<Commit> = history(100, |i| i < 26)
+            .into_iter()
+            .map(|mut c| {
+                c.shrank = vec!["B.md".into()];
+                c
+            })
+            .collect();
+        assert_eq!(
+            debt(&docs, &other, Hot::default())[0].evidence["since"],
+            json!(null)
+        );
+    }
+
+    #[test]
+    fn a_shrink_past_the_window_is_not_read() {
+        let docs = [doc("A.md")];
+        let old = shrunk(120, |i| i < 26, |i| i == 110);
+        let hot = debt(&docs, &old, Hot::default());
+        assert_eq!(hot[0].evidence["changed"], 26);
+        assert_eq!(hot[0].evidence["since"], json!(null));
     }
 
     #[test]
@@ -142,6 +202,7 @@ mod tests {
         let hot = debt(&docs, &past, Hot::default());
         assert_eq!(hot[0].evidence["changed"], 26);
         assert_eq!(hot[0].evidence["share"], 0.26);
+        assert_eq!(hot[0].evidence["since"], json!(null));
         let commits = hot[0].evidence["commits"].as_array().unwrap();
         assert_eq!(commits.len(), SHOWN);
         assert_eq!(commits[0], json!({ "commit": "c0", "subject": "change 0" }));

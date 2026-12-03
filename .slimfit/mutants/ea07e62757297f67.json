@@ -1,0 +1,7 @@
+{
+  "tree": "193f70fe223c8bcd96e32a2c3b798ac4a74a1cb1+d1fba762150c532c",
+  "picker": "codex:01a23a58-b139-79d1-b461-fe8c64576a73:default",
+  "author": "claude-code:a4698c5f-993b-55da-a470-320d5f1e2127:opus",
+  "none": "The shown tests cover the empty-result mutations, document-specific shrink matching, and strict byte decreases by checking equal-size edits, regrowth, and the exact reset commit.",
+  "added_lines": 47
+}
