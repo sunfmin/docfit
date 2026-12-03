@@ -137,6 +137,14 @@
       "commits_90d": 19,
       "commits_total": 19,
       "reason": "deep enough after docfit#47 (edit moved out) and docfit#50 (adopt reads Config::unregistered, not check's JSON): three calls (config, check, adopt) hide parsing every key with every fault at once, glob matching, per-kind budgets and init's source-dir ignores; the rest is one Refusal per fault, which splitting would only scatter"
+    },
+    {
+      "suite": "rust",
+      "file": "src/paragraph.rs",
+      "prod_lines": 535,
+      "commits_90d": 9,
+      "commits_total": 9,
+      "reason": "deep already: split, place, longest, quotes and evidence hide ten private detectors (tokens, prose, quoted, issues, measures, decision, pointer, links, sentences, named) behind one Paragraph type and the Home table; tests reach it only through the binary; its 90-day churn is features each adding one detector (where, homes, restates, measurement, ADR numbers), not fixes to one seam; moving measures/UNITS or quoted into measurements.rs/restates.rs would split the one detector where and check share, moving lines without deepening anything"
     }
   ],
   "measured": {
