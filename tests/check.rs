@@ -160,6 +160,7 @@ fn a_repo_without_docfit_toml_is_refused_with_how_to_start_one() {
 
 #[test]
 fn a_docfit_toml_docfit_cannot_read_is_refused_with_its_fix() {
+    let dir = repo(&[("docfit.toml", ""), ("README.md", "r\n")]);
     for (toml, fix) in [
         ("[documents\n", "fix docfit.toml"),
         ("[other]\n", "add a `[documents]` table to docfit.toml"),
@@ -184,7 +185,8 @@ fn a_docfit_toml_docfit_cannot_read_is_refused_with_its_fix() {
             "write `ignore = [\"<glob>\", ...]`",
         ),
     ] {
-        let dir = repo(&[("docfit.toml", toml), ("README.md", "r\n")]);
+        // One repo, its tracked docfit.toml rewritten for each case.
+        std::fs::write(dir.path().join("docfit.toml"), toml).unwrap();
         let (code, answer) = check(dir.path());
         assert_eq!(code, 2, "{toml}: {answer}");
         assert!(

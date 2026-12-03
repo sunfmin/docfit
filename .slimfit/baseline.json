@@ -153,6 +153,14 @@
       "reason": "deep already: split, place, longest, quotes and evidence hide ten private detectors (tokens, prose, quoted, issues, measures, decision, pointer, links, sentences, named) behind one Paragraph type and the Home table; tests reach it only through the binary; its 90-day churn is features each adding one detector (where, homes, restates, measurement, ADR numbers), not fixes to one seam; moving measures/UNITS or quoted into measurements.rs/restates.rs would split the one detector where and check share, moving lines without deepening anything"
     }
   ],
+  "kept_levels": [
+    {
+      "suite": "rust",
+      "metric": "test_seconds",
+      "level": 14.561,
+      "reason": "the rise is docfit's features since 2026-11-25 (budgets, pointers, measurements, refs, restates, where, next with hot-file/rehome/local-refs, ADR numbers), each tested on the real binary in a throwaway git repo: 118 tests whose time is process spawns (git init/add, docfit, its git calls, ~10-20ms each), summed to ~13.7s but ~3.5s by the wall clock in parallel; the two looping tests now share one repo (measurements 0.565s -> 0.208s), the rest are one-repo scenarios"
+    }
+  ],
   "measured": {
     "rust": {
       "uncovered_lines": 1,

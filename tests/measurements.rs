@@ -54,7 +54,9 @@ fn a_number_with_a_unit_in_a_readme_is_red_naming_its_line() {
         fix.contains("move it to the ADR of the decision it supports, with the command that measures it, or to the issue that accepted the work; or delete it"),
         "{fix}"
     );
-    for unit in [
+    // One repo, a paragraph per unit, each with one number: the file's one
+    // fault counts all of them, so none goes unrecognised.
+    let units = [
         "300 ms",
         "1.5s",
         "4 h",
@@ -63,12 +65,16 @@ fn a_number_with_a_unit_in_a_readme_is_red_naming_its_line() {
         "63 MiB",
         "2GB",
         "40%",
-    ] {
-        let dir = fixture(&format!("# R\n\nIt took {unit}.\n"));
-        let (code, answer) = check(dir.path());
-        assert_eq!(code, 1, "{unit}: {answer}");
-        assert_eq!(measurements(&answer)[0]["found"], unit);
-    }
+    ];
+    let readme: String = units.iter().map(|u| format!("\nIt took {u}.\n")).collect();
+    let (code, answer) = check(fixture(&format!("# R\n{readme}")).path());
+    assert_eq!(code, 1, "{answer}");
+    let f = measurements(&answer)[0];
+    assert_eq!(
+        (&f["line"], &f["found"], &f["size"]),
+        (&json!(3), &json!(units[0]), &json!(units.len())),
+        "{answer}"
+    );
 }
 
 #[test]
