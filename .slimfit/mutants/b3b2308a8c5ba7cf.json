@@ -1,0 +1,22 @@
+{
+  "tree": "4aafd07be930d6f10eb34788a054494d0c193214+d1fba762150c532c",
+  "picker": "codex:01a23b70-2732-7a40-840a-218758200b35:default",
+  "author": "claude-code:742d69f7-d479-55bb-99d4-587399095ce7:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/repo.rs:197:5: replace succeeds -> bool with true",
+        "why": "The test covers a later proving merge base, leaving open whether main still wins when proving is older or on a divergent branch.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/refs.rs:206:43: replace > with >= in over",
+        "why": "The shown assertions cover counts above and below the held limit, leaving open whether a file exactly at the limit stays green.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 104
+}

@@ -32,8 +32,8 @@ fn a_new_ref_in_a_code_comment_is_red_naming_its_line_and_the_ref() {
     assert_eq!(fault["file"], "src/a.rs");
     assert_eq!(fault["fault"], "local_ref");
     assert_eq!(
-        (&fault["line"], &fault["ref"]),
-        (&json!(3), &json!("rollmind#38"))
+        fault["refs"],
+        json!([{"line": 3, "ref": "rollmind#38"}, {"line": 3, "ref": "lore#7"}])
     );
     assert_eq!((&fault["size"], &fault["limit"]), (&json!(2), &json!(0)));
     let fix = fault["fix"].as_str().unwrap();
@@ -107,8 +107,11 @@ fn a_file_held_at_4_and_cut_to_3_is_green_and_ratchet_lowers_it_then_drops_it_at
     let (code, answer) = check(dir.path());
     assert_eq!(code, 1, "{answer}");
     assert_eq!(
-        (&answer["faults"][0]["line"], &answer["faults"][0]["limit"]),
-        (&json!(4), &json!(3))
+        (
+            &answer["faults"][0]["refs"][3],
+            &answer["faults"][0]["limit"]
+        ),
+        (&json!({"line": 4, "ref": "rollmind#1"}), &json!(3))
     );
 
     std::fs::write(dir.path().join("src/a.rs"), "").unwrap();
@@ -198,17 +201,11 @@ fn by_the_rule_a_ref_in_a_comment_is_red_with_no_list_and_an_owner_a_url_a_symbo
     assert_eq!(code, 1, "{answer}");
     let fault = &answer["faults"][0];
     assert_eq!(
-        (
-            &fault["file"],
-            &fault["fault"],
-            &fault["line"],
-            &fault["ref"]
-        ),
+        (&fault["file"], &fault["fault"], &fault["refs"]),
         (
             &json!("src/a.rs"),
             &json!("local_ref"),
-            &json!(2),
-            &json!("guild#66")
+            &json!([{"line": 2, "ref": "guild#66"}])
         )
     );
     assert!(
@@ -419,7 +416,13 @@ fn a_ref_in_a_code_files_string_literal_is_test_data_while_a_comments_and_a_mark
         .as_array()
         .unwrap()
         .iter()
-        .map(|f| (f["file"].clone(), f["line"].clone(), f["size"].clone()))
+        .map(|f| {
+            (
+                f["file"].clone(),
+                f["refs"][0]["line"].clone(),
+                f["size"].clone(),
+            )
+        })
         .collect();
     assert_eq!(
         faults,
@@ -428,4 +431,106 @@ fn a_ref_in_a_code_files_string_literal_is_test_data_while_a_comments_and_a_mark
             (json!("tests/a.rs"), json!(2), json!(1))
         ]
     );
+}
+
+/// A repo committed twice, each commit pointed at by the `origin/<name>`s
+/// given for it (`origin/HEAD` -> `origin/main`): `old`, `src/a.rs` with no
+/// ref, then `held`, two refs held at 2; then a third written on line 1.
+fn forked(at_old: &[&str], at_held: &[&str]) -> tempfile::TempDir {
+    let dir = repo(&[
+        ("docfit.toml", ON),
+        (".docfit/baseline.json", "{}\n"),
+        ("README.md", "r\n"),
+        ("src/a.rs", "fn a() {}\n"),
+    ]);
+    let git = |args: &[&str]| common::git(dir.path(), args);
+    let write = |file: &str, text: &str| std::fs::write(dir.path().join(file), text).unwrap();
+    let commit = |msg: &str, names: &[&str]| {
+        git(&["add", "-A"]);
+        git(&[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            msg,
+        ]);
+        for name in names {
+            git(&["update-ref", &format!("refs/remotes/origin/{name}"), "HEAD"]);
+        }
+    };
+    commit("old", at_old);
+    write(
+        ".docfit/baseline.json",
+        "{\"src/a.rs\": {\"local_refs\": 2}}\n",
+    );
+    write("src/a.rs", "// rollmind#1\n// rollmind#2\n");
+    commit("held", at_held);
+    if !(at_old.is_empty() && at_held.is_empty()) {
+        git(&[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ]);
+    }
+    write("src/a.rs", "// rollmind#3\n// rollmind#1\n// rollmind#2\n");
+    dir
+}
+
+#[test]
+fn over_its_held_count_the_fault_names_the_ref_the_change_added_not_the_files_last() {
+    let dir = forked(&[], &["main"]);
+    let (code, answer) = check(dir.path());
+    assert_eq!(code, 1, "{answer}");
+    let fault = &answer["faults"][0];
+    assert_eq!(
+        (&fault["fault"], &fault["refs"]),
+        (
+            &json!("local_ref"),
+            &json!([{"line": 1, "ref": "rollmind#3"}])
+        ),
+        "{answer}"
+    );
+    let fix = fault["fix"].as_str().unwrap();
+    assert!(
+        fix.starts_with("`rollmind#3` at line 1 of `src/a.rs`: the change added each, and each cites the local tracker"),
+        "{fix}"
+    );
+}
+
+#[test]
+fn with_no_target_to_diff_against_the_fault_names_every_ref_in_the_file() {
+    let dir = forked(&[], &[]);
+    let (code, answer) = check(dir.path());
+    assert_eq!(code, 1, "{answer}");
+    let fault = &answer["faults"][0];
+    assert_eq!(
+        fault["refs"],
+        json!([
+            {"line": 1, "ref": "rollmind#3"},
+            {"line": 2, "ref": "rollmind#1"},
+            {"line": 3, "ref": "rollmind#2"},
+        ]),
+        "{answer}"
+    );
+    let fix = fault["fix"].as_str().unwrap();
+    assert!(
+        fix.contains("which of them the change added is not told"),
+        "{fix}"
+    );
+}
+
+#[test]
+fn the_target_is_whichever_of_origin_head_and_origin_proving_head_forks_from_later() {
+    for (at_old, at_held) in [("main", "proving"), ("proving", "main")] {
+        let dir = forked(&[at_old], &[at_held]);
+        let (code, answer) = check(dir.path());
+        assert_eq!(code, 1, "{answer}");
+        assert_eq!(
+            answer["faults"][0]["refs"],
+            json!([{"line": 1, "ref": "rollmind#3"}]),
+            "origin/{at_held} is the later fork; against origin/{at_old} all three lines are added: {answer}"
+        );
+    }
 }

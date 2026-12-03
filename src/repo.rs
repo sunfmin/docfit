@@ -190,3 +190,65 @@ pub(crate) fn ignored(top: &Path, wanted: &BTreeSet<String>) -> Result<Vec<Strin
     let args = ["check-ignore", "--no-index", "--stdin", "-z"];
     Ok(paths(&fed(top, &args, input, &[0, 1])?))
 }
+
+/// Whether `git <args>` in `dir` exits 0.
+fn succeeds(dir: &Path, args: &[&str]) -> bool {
+    git(dir, args).is_ok()
+}
+
+/// The commit the change starts from: HEAD's merge base with its target,
+/// the branch it lands on. That is `origin/HEAD` (the remote's default
+/// branch), or factorium's `origin/proving` when HEAD forks from it later,
+/// as slimfit takes it; `None` with neither, or no HEAD.
+fn start(top: &Path) -> Option<String> {
+    let base = |target: &str| {
+        let out = git(top, &["merge-base", "HEAD", target]).ok()?;
+        Some(String::from_utf8_lossy(&out).trim().to_string())
+    };
+    match (base("origin/HEAD"), base("origin/proving")) {
+        (Some(main), Some(proving)) => Some(
+            if succeeds(top, &["merge-base", "--is-ancestor", &main, &proving]) {
+                proving
+            } else {
+                main
+            },
+        ),
+        (main, proving) => main.or(proving),
+    }
+}
+
+/// The lines (from 1) the working tree adds to a file since the change's
+/// start (`start`, found on the first file asked of, once), as `git diff`
+/// shows them added; `None` with no target, or when git cannot say.
+pub(crate) fn added(top: &Path) -> impl FnMut(&str) -> Option<BTreeSet<usize>> {
+    let mut from = None;
+    move |file| {
+        let from = from.get_or_insert_with(|| start(top)).as_deref()?;
+        let path = format!(":(literal){file}");
+        let args = [
+            "diff",
+            "--no-ext-diff",
+            "--no-renames",
+            "-U0",
+            from,
+            "--",
+            &path,
+        ];
+        let out = git(top, &args).ok()?;
+        let lines = String::from_utf8_lossy(&out)
+            .lines()
+            .filter_map(|l| hunk(l.strip_prefix("@@ ")?))
+            .flatten()
+            .collect();
+        Some(lines)
+    }
+}
+
+/// The lines a hunk header after its `@@ ` adds: `+<start>[,<count>]`,
+/// `count` 1 when not written.
+fn hunk(header: &str) -> Option<std::ops::Range<usize>> {
+    let new = header.split(' ').find_map(|w| w.strip_prefix('+'))?;
+    let (start, count) = new.split_once(',').unwrap_or((new, "1"));
+    let start: usize = start.parse().ok()?;
+    Some(start..start + count.parse::<usize>().ok()?)
+}
