@@ -207,22 +207,55 @@ pub(crate) fn ratchet(found: &Found, held: Option<&Baseline>, next: &mut Baselin
     }
 }
 
-/// The `local-refs` debt: each file of `found` whose refs `baseline` holds,
-/// with every ref and its line.
-pub(crate) fn debt<'a>(found: &'a Found, baseline: &Baseline) -> Vec<Debt<'a>> {
-    let held = |file: &str| Some(held(baseline, file)).filter(|h| *h > 0);
-    let debt = |(file, refs): (&'a String, &'a Vec<Ref>)| {
-        let held = held(file)?;
-        Some(Debt {
-            file,
-            summary: format!(
-                "`{file}` cites the local tracker {} times, held at {held}: replace each ref with what it points at, or delete it",
-                refs.len()
-            ),
-            evidence: json!({ "refs": refs, "held": held }),
+/// The `local-refs` debt: the registered documents (`documents`) whose refs
+/// `baseline` holds, with every ref and its line. A document that `owes`
+/// another debt is a debt of its own, paid in its own task; every other one
+/// is in one debt, all of them. A file no kind registers is no debt: its
+/// count stays held, `check` keeps it from growing, and `ratchet` lowers it
+/// once a change drops a ref.
+pub(crate) fn debt<'a>(
+    found: &'a Found,
+    baseline: &Baseline,
+    documents: impl Fn(&str) -> bool,
+    owes: impl Fn(&str) -> bool,
+) -> Vec<Debt<'a>> {
+    let (own, alone): (Vec<_>, Vec<_>) = found
+        .iter()
+        .filter(|(file, _)| documents(file))
+        .filter_map(|(file, refs)| {
+            Some((
+                file.as_str(),
+                refs,
+                Some(held(baseline, file)).filter(|h| *h > 0)?,
+            ))
         })
-    };
-    found.iter().filter_map(debt).collect()
+        .partition(|(file, ..)| owes(file));
+    let alone = Some(alone).filter(|a| !a.is_empty());
+    own.into_iter()
+        .map(|d| vec![d])
+        .chain(alone)
+        .map(owed)
+        .collect()
+}
+
+/// One `local-refs` debt of `files`, each with its refs and the count held:
+/// `evidence` keys each by its file.
+fn owed<'a>(files: Vec<(&'a str, &'a Vec<Ref>, usize)>) -> Debt<'a> {
+    let refs: usize = files.iter().map(|(_, refs, _)| refs.len()).sum();
+    let held: usize = files.iter().map(|(.., held)| held).sum();
+    let named: Vec<_> = files.iter().map(|(file, ..)| format!("`{file}`")).collect();
+    let cite = if files.len() == 1 { "cites" } else { "cite" };
+    Debt {
+        summary: format!(
+            "{} {cite} the local tracker {refs} times, held at {held}: replace each ref with what it points at, or delete it",
+            named.join(", ")
+        ),
+        evidence: json!({
+            "refs": files.iter().map(|(file, refs, _)| (*file, refs)).collect::<BTreeMap<_, _>>(),
+            "held": files.iter().map(|(file, _, held)| (*file, held)).collect::<BTreeMap<_, _>>(),
+        }),
+        files: files.into_iter().map(|(file, ..)| file).collect(),
+    }
 }
 
 /// Whether `baseline` holds any file's refs: a repo whose baseline holds none

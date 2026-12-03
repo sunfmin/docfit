@@ -104,7 +104,7 @@ enum Cmd {
     ///
     /// ## Local tracker refs
     ///
-    /// Content a repo keeps never cites the local tracker: its issues live in one host's database, so a ref to one is a pointer no later reader can follow. What a ref is, and how a name that is no tracker is kept out, is `docfit help local-refs`. It reads every text file git tracks that `ignore` does not match ({const:IGNORED} among them: the fits' records are their bookkeeping), Markdown or not; a file with a NUL byte in its first 8000 is binary, and not read, and so is one it cannot read or a symbolic link. A commit message is not read: it may carry an issue's id, as long as it reads alone. `docfit check` is red on a file with more refs than the baseline holds it at (none, unless held). The baseline holds a file's count shrink-only: `docfit init` holds each file's count when it adopts docfit, or on a baseline that holds no refs yet; `docfit ratchet` (holding each as `docfit init` does on a repo without a baseline) lowers it to the count now, drops it at 0, and never adds a file it does not hold.
+    /// Content a repo keeps never cites the local tracker: its issues live in one host's database, so a ref to one is a pointer no later reader can follow. What a ref is, and how a name that is no tracker is kept out, is `docfit help local-refs`. It reads every text file git tracks that `ignore` does not match ({const:IGNORED} among them: the fits' records are their bookkeeping), Markdown or not; a file with a NUL byte in its first 8000 is binary, and not read, and so is one it cannot read or a symbolic link. A commit message is not read: it may carry an issue's id, as long as it reads alone. `docfit check` is red on a file with more refs than the baseline holds it at (none, unless held). The baseline holds a file's count shrink-only: `docfit init` holds each file's count when it adopts docfit, or on a baseline that holds no refs yet; `docfit ratchet` (holding each as `docfit init` does on a repo without a baseline) lowers it to the count now, drops it at 0, and never adds a file it does not hold. `docfit next` makes a task only of a registered document's held refs (`docfit help local-refs`); a code file's are held by this check alone.
     ///
     /// ## What it answers
     ///
@@ -331,15 +331,15 @@ enum Cmd {
     /// The shape of `slimfit next --all`'s and `truefit next --all`'s:
     ///
     /// - `by`: the docfit that read them, `docfit <version>`.
-    /// - `counts`: how many debts of each kind there are (a task paying several counts in each), and `{const:MUST_READ}`: the bytes of the documents of the kind `agent` summed, which every agent reads on every turn. It is a trend, never a task or a fault: each of them has its own budget.
+    /// - `counts`: how many files owe each kind of debt (a task paying several counts in each), and `{const:MUST_READ}`: the bytes of the documents of the kind `agent` summed, which every agent reads on every turn. It is a trend, never a task or a fault: each of them has its own budget.
     /// - `tasks`, with `--all`: every task, by its `kind` in the order below, each in path order; without it, `task`: the first, or null. Each has:
     ///   - `kind`: the first of the kinds it `pays`.
-    ///   - `pays`: every kind of debt its file owes, in this order: `rehome`, a file the baseline holds to rehome that is still registered under no kind; `over-budget`, a document the baseline holds over its budget that is still over it; `local-refs`, a file the baseline holds at a count of local tracker refs that still cites one; `restates`, a document it holds at a count of catalog strings or copied runs that still restates one; `measurement`, a document it holds at a count of measurements that still holds one (`docfit check --help`); `hot-file`, a registered document that is hot (above), held or not; or `{const:DROP}`, one task, on `{const:CONFIG}`, while it still has `{const:LOCAL_REFS}` (`docfit help {const:DROP}`), its `evidence` the names it lists. A file owing several is one task paying each, so no file is in two tasks.
+    ///   - `pays`: every kind of debt its file owes, in this order: `rehome`, a file the baseline holds to rehome that is still registered under no kind; `over-budget`, a document the baseline holds over its budget that is still over it; `local-refs`, a registered document the baseline holds at a count of local tracker refs that still cites one (a file no kind registers, code among it, is no task: its count stays held, `docfit check` keeps it from growing, and `docfit ratchet` lowers it when a change drops a ref); `restates`, a document it holds at a count of catalog strings or copied runs that still restates one; `measurement`, a document it holds at a count of measurements that still holds one (`docfit check --help`); `hot-file`, a registered document that is hot (above), held or not; or `{const:DROP}`, one task, on `{const:CONFIG}`, while it still has `{const:LOCAL_REFS}` (`docfit help {const:DROP}`), its `evidence` the names it lists. A file owing several is one task paying each, so no file is in two tasks; and every document that owes `local-refs` alone is in one task, all of them.
     ///   - `summary`: the file, and what each debt is, `; ` between them.
-    ///   - `files`: the one file, from the repo's top.
+    ///   - `files`: its file, from the repo's top; in the task of the documents that owe `local-refs` alone, each of them, in path order.
     ///   - `steps`: how to pay it; the text `docfit help <kind>` prints, `docfit help rehome` for `rehome` and `over-budget`. A task whose kinds need several topics holds each topic's text in the order of `pays`, under a line `## docfit help <topic>`.
-    ///   - `accept`: what holds it done, each debt's, `; and ` between them: after `docfit ratchet`, `docfit check` exits {const:EXIT_OK} and `{const:BASELINE}` no longer holds the file in what the task pays (to rehome: gone or registered under a kind; over its budget: within it; a count: down to 0). For `hot-file`, the document is within its kind's budget and `docfit check` exits {const:EXIT_OK}.
-    ///   - `evidence`: under each kind it pays, `held`, what the baseline holds it at, and what is found in it now: for `rehome` and `over-budget`, `size` (a file's bytes; a document's `bytes` and `paragraph`), for a document its `budget`, and `where`, `docfit where`'s answer on the file; for `local-refs`, `refs`, each `{"line", "ref"}`; for `restates`, `strings` and `copies`, each `{"line", "end", "found", "from"}`, `held` a count of each; for `measurement`, `measurements`, each `{"line", "found"}`, `line` where its paragraph starts. For `hot-file` there is no `held`: `share`, the share of the window it changed in, `changed` and `window`, the counts of it, `commits`, the last {const:HOT_SHOWN} commits that changed it, newest first, each `{"commit", "subject"}`, and its `size` and `budget`.
+    ///   - `accept`: what holds it done, each debt's, `; and ` between them: after `docfit ratchet`, `docfit check` exits {const:EXIT_OK} and `{const:BASELINE}` no longer holds its files in what the task pays (to rehome: gone or registered under a kind; over its budget: within it; a count: down to 0). For `hot-file`, the document is within its kind's budget and `docfit check` exits {const:EXIT_OK}.
+    ///   - `evidence`: under each kind it pays, `held`, what the baseline holds it at, and what is found in it now: for `rehome` and `over-budget`, `size` (a file's bytes; a document's `bytes` and `paragraph`), for a document its `budget`, and `where`, `docfit where`'s answer on the file; for `local-refs`, `refs` and `held` keyed by file, its refs, each `{"line", "ref"}`, and its count; for `restates`, `strings` and `copies`, each `{"line", "end", "found", "from"}`, `held` a count of each; for `measurement`, `measurements`, each `{"line", "found"}`, `line` where its paragraph starts. For `hot-file` there is no `held`: `share`, the share of the window it changed in, `changed` and `window`, the counts of it, `commits`, the last {const:HOT_SHOWN} commits that changed it, newest first, each `{"commit", "subject"}`, and its `size` and `budget`.
     /// - `notes`: what was not looked for (without a baseline nothing is held, so there is no task), and always the trend of the total: `{const:MUST_READ} <n>, was <m> at <commit>, …`, `<m>` the agent documents' bytes at the commit `{const:BASELINE}` was last written in (`git log -1 -- {const:BASELINE}`), as its `docfit.toml` registers them; before a commit writes it beside a `docfit.toml`, that it is compared with nothing.
     /// - `next`: do the first task by its steps, or that there is nothing to do.
     ///
@@ -408,13 +408,13 @@ enum Cmd {
 #[topic(name = "rehome")]
 struct RehomeTopic;
 
-/// What a local tracker ref is, and how to take a file's refs out, and so pay a `local-refs` task of `docfit next`.
+/// What a local tracker ref is, and how to take a document's refs out, and so pay a `local-refs` task of `docfit next`. A task is made only of a registered document's refs: the documents that owe nothing else are one task, all of them, and one that owes another debt pays its refs in its own task. A file no kind registers, code among it, gets no task: `docfit check` keeps its count from growing, and `docfit ratchet` lowers it when a change drops a ref.
 ///
 /// A local ref is `<name>#<digits>` that a later reader cannot follow: it names no owner, so it is one host's tracker, whichever. It needs no list of trackers. `<name>` is `[a-z][a-z0-9_-]*`, not after a letter, a digit, `/` (an owner's: `sunfmin/lore#25` is no local ref, and a public issue is always written so, or as its URL), `.` (`a.md#3`), `:` or `{` (`{closure#0}`); the digits are not run on by a letter, a digit or `_`; and it is not in a URL (a word with `://`). A name that is no tracker in the repo is listed in `{const:CONFIG}`, before its first table, as `{const:NOT_REFS} = ["shim"]`; test data that writes refs is `ignore`d by glob. A `{const:CONFIG}` that still has `{const:LOCAL_REFS}` counts as docfit 0.1.3 did instead (`docfit help {const:DROP}`).
 ///
-/// 1. For each ref in the task's `evidence` (`refs`, each with its `line`), read the issue it names: `factorium issue show <ref>`.
+/// 1. For each ref in the task's `evidence` (`refs`, by file, each with its `line`), read the issue it names: `factorium issue show <ref>`.
 /// 2. Replace the ref with what the reader needed from it: the person's words, with who, date and where; or the command and the number it printed. Or delete the ref, if what is around it reads alone without it.
-/// 3. Run `docfit ratchet`, then `docfit check`, and commit the baseline with the change: the task is done once the baseline no longer holds the file's local refs.
+/// 3. Run `docfit ratchet`, then `docfit check`, and commit the baseline with the change: the task is done once the baseline no longer holds any of its files' local refs.
 #[derive(Topic)]
 #[topic(name = "local-refs")]
 struct LocalRefsTopic;
@@ -692,12 +692,13 @@ fn next(repo: Option<PathBuf>, all: bool) -> Result<(String, i32), Vec<Refusal>>
     );
     let mut tasks = Vec::new();
     for task in listed {
-        let file = task.file;
         let (mut kinds, mut summaries, mut accepts) = (Vec::new(), Vec::new(), Vec::new());
         let (mut topics, mut evidence) = (Vec::new(), Map::new());
         for mut pays in task.pays {
             // A rehome's steps start from `docfit where`: its answer is evidence.
+            // A rehome's task is of its one file.
             if pays.topic == tasks::REHOME {
+                let file = task.files[0];
                 let text = tracked_text(&top, file).map_err(|r| vec![r])?;
                 pays.evidence["where"] = seen.place(file, &text);
             }
@@ -719,7 +720,7 @@ fn next(repo: Option<PathBuf>, all: bool) -> Result<(String, i32), Vec<Refusal>>
                 .join("\n\n"),
         };
         tasks.push(json!({
-            "kind": kinds[0], "pays": kinds, "summary": summaries.join("; "), "files": [file],
+            "kind": kinds[0], "pays": kinds, "summary": summaries.join("; "), "files": task.files,
             "steps": steps, "accept": accepts.join("; and "), "evidence": evidence,
         }));
     }
