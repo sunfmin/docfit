@@ -1,0 +1,35 @@
+{
+  "tree": "13993bd887f392e4d29440a864bfc4896b172077+3575a541f60ff621",
+  "picker": "codex:01a23c13-5257-7c51-bcd9-8c9ca98d2978:default",
+  "author": "claude-code:0b709963-bea6-5246-b5d8-ec07e8fb382b:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/refs.rs:216:31: replace || with && in check",
+        "why": "The replacement fallback fixture uses four identical refs, so it may miss an evidence-selection error that the removed fixture exposed with three distinct refs.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/repo.rs:41:23: replace match guard ok.contains(&code) with true in fed",
+        "why": "The merge drops the explicit two-commit fixture with no remote target, where accepting an unexpected Git exit status could change how the fallback is reached.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/paragraph.rs:402:26: replace && with || in quoted",
+        "why": "The merged fixture keeps one well-formed Markdown quote, which may leave the quote guard untested when only one of its conditions holds.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "tests/refs.rs:183: by_the_rule_a_ref_in_a_comment_is_red_with_no_list_and_an_owner_a_url_a_symbol_a_path_a_capital_or_a_not_issue_ref_is_none",
+      "tests/refs.rs:397: a_ref_in_a_code_files_string_literal_is_test_data_while_a_comments_and_a_markdown_quotes_count",
+      "tests/refs.rs:503: with_no_target_to_diff_against_the_fault_names_every_ref_in_the_file"
+    ]
+  },
+  "added_lines": 0
+}
