@@ -433,44 +433,54 @@ fn a_ref_in_a_code_files_string_literal_is_test_data_while_a_comments_and_a_mark
     );
 }
 
-/// A repo whose `src/a.rs` holds two refs, held at 2, committed; then a third
-/// written on line 1.
-fn held_at_two_then_a_third_on_line_1() -> tempfile::TempDir {
+/// A repo committed twice, each commit pointed at by the `origin/<name>`s
+/// given for it (`origin/HEAD` -> `origin/main`): `old`, `src/a.rs` with no
+/// ref, then `held`, two refs held at 2; then a third written on line 1.
+fn forked(at_old: &[&str], at_held: &[&str]) -> tempfile::TempDir {
     let dir = repo(&[
         ("docfit.toml", ON),
-        (
-            ".docfit/baseline.json",
-            "{\"src/a.rs\": {\"local_refs\": 2}}\n",
-        ),
+        (".docfit/baseline.json", "{}\n"),
         ("README.md", "r\n"),
-        ("src/a.rs", "// rollmind#1\n// rollmind#2\n"),
+        ("src/a.rs", "fn a() {}\n"),
     ]);
-    let commit = ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm"];
-    common::git(dir.path(), &[&commit[..], &["held"]].concat());
-    std::fs::write(
-        dir.path().join("src/a.rs"),
-        "// rollmind#3\n// rollmind#1\n// rollmind#2\n",
-    )
-    .unwrap();
+    let git = |args: &[&str]| common::git(dir.path(), args);
+    let write = |file: &str, text: &str| std::fs::write(dir.path().join(file), text).unwrap();
+    let commit = |msg: &str, names: &[&str]| {
+        git(&["add", "-A"]);
+        git(&[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            msg,
+        ]);
+        for name in names {
+            git(&["update-ref", &format!("refs/remotes/origin/{name}"), "HEAD"]);
+        }
+    };
+    commit("old", at_old);
+    write(
+        ".docfit/baseline.json",
+        "{\"src/a.rs\": {\"local_refs\": 2}}\n",
+    );
+    write("src/a.rs", "// rollmind#1\n// rollmind#2\n");
+    commit("held", at_held);
+    if !(at_old.is_empty() && at_held.is_empty()) {
+        git(&[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ]);
+    }
+    write("src/a.rs", "// rollmind#3\n// rollmind#1\n// rollmind#2\n");
     dir
 }
 
 #[test]
 fn over_its_held_count_the_fault_names_the_ref_the_change_added_not_the_files_last() {
-    let dir = held_at_two_then_a_third_on_line_1();
-    // The change's target: origin/HEAD, at the commit that held two.
-    common::git(
-        dir.path(),
-        &["update-ref", "refs/remotes/origin/main", "HEAD"],
-    );
-    common::git(
-        dir.path(),
-        &[
-            "symbolic-ref",
-            "refs/remotes/origin/HEAD",
-            "refs/remotes/origin/main",
-        ],
-    );
+    let dir = forked(&[], &["main"]);
     let (code, answer) = check(dir.path());
     assert_eq!(code, 1, "{answer}");
     let fault = &answer["faults"][0];
@@ -484,16 +494,14 @@ fn over_its_held_count_the_fault_names_the_ref_the_change_added_not_the_files_la
     );
     let fix = fault["fix"].as_str().unwrap();
     assert!(
-        fix.starts_with(
-            "`rollmind#3` at line 1 of `src/a.rs`: the change added each, and each cites the local tracker"
-        ),
+        fix.starts_with("`rollmind#3` at line 1 of `src/a.rs`: the change added each, and each cites the local tracker"),
         "{fix}"
     );
 }
 
 #[test]
 fn with_no_target_to_diff_against_the_fault_names_every_ref_in_the_file() {
-    let dir = held_at_two_then_a_third_on_line_1();
+    let dir = forked(&[], &[]);
     let (code, answer) = check(dir.path());
     assert_eq!(code, 1, "{answer}");
     let fault = &answer["faults"][0];
@@ -513,65 +521,10 @@ fn with_no_target_to_diff_against_the_fault_names_every_ref_in_the_file() {
     );
 }
 
-/// A repo committed twice: `old`, `src/a.rs` with no ref, then `held`, two
-/// refs held at 2; `refs/remotes/origin/<at_old>` at the first and
-/// `origin/<at_held>` at the second, `origin/HEAD` -> `origin/main`; then a
-/// third ref written on line 1.
-fn forked(at_old: &str, at_held: &str) -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    let git = |args: &[&str]| common::git(dir.path(), args);
-    let commit = |msg: &str| {
-        git(&["add", "-A"]);
-        git(&[
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@t",
-            "commit",
-            "-qm",
-            msg,
-        ]);
-    };
-    let write = |path: &str, text: &str| {
-        let path = dir.path().join(path);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
-    };
-    git(&["init", "-q"]);
-    write("docfit.toml", ON);
-    write("README.md", "r\n");
-    write(".docfit/baseline.json", "{}\n");
-    write("src/a.rs", "fn a() {}\n");
-    commit("old");
-    git(&[
-        "update-ref",
-        &format!("refs/remotes/origin/{at_old}"),
-        "HEAD",
-    ]);
-    write(
-        ".docfit/baseline.json",
-        "{\"src/a.rs\": {\"local_refs\": 2}}\n",
-    );
-    write("src/a.rs", "// rollmind#1\n// rollmind#2\n");
-    commit("held");
-    git(&[
-        "update-ref",
-        &format!("refs/remotes/origin/{at_held}"),
-        "HEAD",
-    ]);
-    git(&[
-        "symbolic-ref",
-        "refs/remotes/origin/HEAD",
-        "refs/remotes/origin/main",
-    ]);
-    write("src/a.rs", "// rollmind#3\n// rollmind#1\n// rollmind#2\n");
-    dir
-}
-
 #[test]
 fn the_target_is_whichever_of_origin_head_and_origin_proving_head_forks_from_later() {
     for (at_old, at_held) in [("main", "proving"), ("proving", "main")] {
-        let dir = forked(at_old, at_held);
+        let dir = forked(&[at_old], &[at_held]);
         let (code, answer) = check(dir.path());
         assert_eq!(code, 1, "{answer}");
         assert_eq!(

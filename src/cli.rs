@@ -124,7 +124,7 @@ enum Cmd {
     ///     A fenced code block points at nothing.
     ///   - `restates`: the document holds `size` restatements of the kind `restates` (`strings` or `copies`, see Restatements above), over `limit`, the count the baseline holds it at; `line` is where the first past that count starts (a string's paragraph), `found` what it is (the string, or the run's first line) and `from` where the repo already says it (the catalog, or `<file>:<line>` of the run copied).
     ///   - `measurement`: the document holds `size` numbers with a unit (see Measurements above), over `limit`, the count the baseline holds it at; `found` is the first past that count, and `line` where its paragraph starts.
-    ///   - `local_ref`: any text file it reads (see Local tracker refs above) holds `size` refs, over `limit`, the count the baseline holds it at; `refs`, each `{"line", "ref"}` in file order, are the refs on the lines the change adds: those `git diff` shows added since HEAD's merge base with its target, the branch it lands on, `origin/HEAD` or, when HEAD forks from it later, factorium's `origin/proving` (as slimfit takes it). With no target, or no added line holding a ref, `refs` is every ref in the file, and `fix` says the change's own are not told apart. The fix: replace each the change added with what it points at, or delete it.
+    ///   - `local_ref`: any text file it reads (see Local tracker refs above) holds `size` refs, over `limit`, the count the baseline holds it at; `refs`, each `{"line", "ref"}` in file order, are the refs on the lines the change adds: those `git diff` shows added since HEAD's merge base with its target, the branch it lands on, `origin/HEAD` or, when HEAD forks from it later, factorium's `origin/proving` (as slimfit takes it). With no target, no diff from git, or no added line holding a ref, `refs` is every ref in the file, and `fix` says the change's own are not told apart. The fix: replace each the change added with what it points at, or delete it.
     /// - `next`: the first fault's fix; with none, `docfit ratchet` when a file shrank below what the baseline holds or went from it, or that there is nothing to do.
     ///
     /// For example, with `CLAUDE.md` registered and `notes.md` not:
@@ -525,8 +525,7 @@ fn check(repo: Option<PathBuf>) -> Result<(String, i32), Vec<Refusal>> {
     let survey = Survey::at(&top)?;
     let judged = survey.judged(&top)?;
     let held = baseline(&top)?;
-    let added = repo::added(&top, &judged.refs_over(held.as_ref()))?;
-    let faults = judged.faults(held.as_ref(), added.as_ref());
+    let faults = judged.faults(held.as_ref(), repo::added(&top));
     let tighter = held
         .as_ref()
         .is_some_and(|h| &judged.ratcheted(Some(h), Some(h)) != h);
@@ -589,7 +588,7 @@ fn init(repo: Option<PathBuf>) -> Result<(String, i32), Vec<Refusal>> {
         .filter(|_| adopted)
         .map(|s| json!({ "file": s.file, "size": s.bytes, "kinds": s.fault["kinds"], "fix": s.fault["fix"] }))
         .collect();
-    let faults = judged.faults(Some(&next), None);
+    let faults = judged.faults(Some(&next), |_| None);
     let changed = wrote_baseline || wrote_config;
     let then = match faults.first() {
         Some(first) => first["fix"].clone(),

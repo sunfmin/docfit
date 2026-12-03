@@ -169,19 +169,13 @@ impl Judged<'_> {
         })
     }
 
-    /// The files whose local refs are over what `baseline` holds them at:
-    /// the ones whose added lines (`repo::added`) `faults` needs.
-    pub(crate) fn refs_over(&self, baseline: Option<&Baseline>) -> Vec<&str> {
-        refs::over(self.counted.refs, baseline)
-    }
-
     /// Every fault, in path order: the survey's that are not a stray's, the
     /// budgets' against `baseline`, and the counts' (a `local_ref` naming
     /// the refs on the lines the change adds, `added`).
     pub(crate) fn faults(
         &self,
         baseline: Option<&Baseline>,
-        added: Option<&refs::Added>,
+        added: impl FnMut(&str) -> Option<BTreeSet<usize>>,
     ) -> Vec<Value> {
         let mut faults: Vec<Value> = self
             .answer

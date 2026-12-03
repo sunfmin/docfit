@@ -194,40 +194,27 @@ fn hold(next: &mut Baseline, file: &str, count: usize) {
     }
 }
 
-/// The lines (from 1) the change adds to each file, against its target: what
-/// `git diff` of the target shows added.
-pub(crate) type Added = BTreeMap<String, BTreeSet<usize>>;
-
-/// The files of `found` with more refs than `baseline` holds each at: the
-/// ones `check` faults, whose added lines it needs.
-pub(crate) fn over<'a>(found: &'a Found, baseline: Option<&Baseline>) -> Vec<&'a str> {
-    found
-        .iter()
-        .filter(|(file, refs)| refs.len() > baseline.map_or(0, |b| held(b, file)))
-        .map(|(file, _)| file.as_str())
-        .collect()
-}
-
 /// The `local_ref` faults of `found`: each file with more refs than
-/// `baseline` holds it at, naming the refs on the lines the change adds
-/// (`added`), or, when none is told apart that way (no target, `None`, or no
-/// added line holds one), every ref in the file.
+/// `baseline` holds it at, naming the refs on the lines the change adds to it
+/// (`added`, asked only of such a file), or, when none is told apart that
+/// way (no target, `None`, or no added line holds one), every ref in it.
 pub(crate) fn check(
     found: &Found,
     baseline: Option<&Baseline>,
-    added: Option<&Added>,
+    mut added: impl FnMut(&str) -> Option<BTreeSet<usize>>,
 ) -> Vec<Value> {
     let mut faults = Vec::new();
-    for file in over(found, baseline) {
-        let refs = &found[file];
+    for (file, refs) in found {
         let limit = baseline.map_or(0, |b| held(b, file));
-        let lines = added.and_then(|a| a.get(file));
-        let new: Vec<&Ref> = refs
+        if refs.len() <= limit {
+            continue;
+        }
+        let lines = added(file).unwrap_or_default();
+        let told = refs.iter().any(|r| lines.contains(&r.line));
+        let named: Vec<&Ref> = refs
             .iter()
-            .filter(|r| lines.is_some_and(|l| l.contains(&r.line)))
+            .filter(|r| !told || lines.contains(&r.line))
             .collect();
-        let told = !new.is_empty();
-        let named = if told { new } else { refs.iter().collect() };
         let list = named
             .iter()
             .map(|r| format!("`{}` at line {}", r.text, r.line))

@@ -4,7 +4,6 @@
 use crate::cli::refusal;
 use crate::documents::Refusal;
 use crate::hot::Commit;
-use crate::refs::Added;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -218,34 +217,31 @@ fn start(top: &Path) -> Option<String> {
     }
 }
 
-/// The lines (from 1) the working tree adds to each of `files` since the
-/// change's start (`start`), as `git diff` shows them added; `None` when
-/// there is no target, and, without asking git, when `files` is empty.
-pub(crate) fn added(top: &Path, files: &[&str]) -> Result<Option<Added>, Vec<Refusal>> {
-    let Some(from) = files.first().and_then(|_| start(top)) else {
-        return Ok(None);
-    };
-    let mut added = Added::new();
-    for file in files {
+/// The lines (from 1) the working tree adds to a file since the change's
+/// start (`start`, found on the first file asked of, once), as `git diff`
+/// shows them added; `None` with no target, or when git cannot say.
+pub(crate) fn added(top: &Path) -> impl FnMut(&str) -> Option<BTreeSet<usize>> {
+    let mut from = None;
+    move |file| {
+        let from = from.get_or_insert_with(|| start(top)).as_deref()?;
         let path = format!(":(literal){file}");
         let args = [
             "diff",
             "--no-ext-diff",
             "--no-renames",
             "-U0",
-            &from,
+            from,
             "--",
             &path,
         ];
-        let out = git(top, &args)?;
+        let out = git(top, &args).ok()?;
         let lines = String::from_utf8_lossy(&out)
             .lines()
             .filter_map(|l| hunk(l.strip_prefix("@@ ")?))
             .flatten()
             .collect();
-        added.insert(file.to_string(), lines);
+        Some(lines)
     }
-    Ok(Some(added))
 }
 
 /// The lines a hunk header after its `@@ ` adds: `+<start>[,<count>]`,
