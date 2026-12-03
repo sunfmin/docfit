@@ -150,6 +150,11 @@ fn a_document_over_its_budget_and_at_a_count_of_local_refs_is_one_task() {
     let task = &tasks[0];
     assert_eq!(task["kind"], "over-budget");
     assert_eq!(task["pays"], json!(["over-budget", "local-refs"]));
+    let summary = task["summary"].as_str().unwrap();
+    assert!(
+        summary.contains("`README.md` cites the local tracker 1 times"),
+        "{summary}"
+    );
     assert!(
         task["evidence"]["over-budget"]["size"].is_object(),
         "{task}"
@@ -471,6 +476,13 @@ fn only_documents_refs_are_a_task_all_in_one_and_a_code_files_are_held_by_check_
         "{accept}"
     );
     assert!(!accept.contains("src/a.rs"), "{accept}");
+    let summary = task["summary"].as_str().unwrap();
+    assert!(
+        summary.starts_with(
+            "`README.md`, `docs/adr/0001-x.md` cite the local tracker 3 times, held at 3"
+        ),
+        "{summary}"
+    );
     let topic = help(dir.path(), "local-refs");
     assert!(
         topic.contains("A file no kind registers, code among it, gets no task"),
@@ -487,6 +499,25 @@ fn only_documents_refs_are_a_task_all_in_one_and_a_code_files_are_held_by_check_
         "{manual}"
     );
 
+    // A document whose refs the baseline does not hold is no task: check is red on it.
+    std::fs::write(
+        dir.path().join("docs/adr/0002-y.md"),
+        "# Y\n\nAs proj#12 asked.\n",
+    )
+    .unwrap();
+    let config = std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap();
+    assert!(
+        config
+            .trim_end()
+            .ends_with("\"docs/adr/0001-x.md\" = \"adr\""),
+        "{config}"
+    );
+    let config = format!("{config}\"docs/adr/0002-y.md\" = \"adr\"\n");
+    std::fs::write(dir.path().join("docfit.toml"), config).unwrap();
+    common::git(dir.path(), &["add", "-A"]);
+    let (_, again) = docfit(dir.path(), &["next", "--all"]);
+    assert_eq!(again["tasks"][0]["files"], task["files"], "{again}");
+    assert_eq!(again["counts"]["local-refs"], 2, "{again}");
     // The code file's ref is still held, and a new one there is red.
     std::fs::write(
         dir.path().join("src/a.rs"),
