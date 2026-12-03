@@ -82,7 +82,7 @@ pub(crate) fn debt<'a>(docs: &[Measured<'a>], history: &[Commit], hot: Hot) -> V
             .map(|c| json!({ "commit": c.commit, "subject": c.subject }))
             .collect();
         out.push(Debt {
-            file: doc.file,
+            files: vec![doc.file],
             summary: format!(
                 "`{}` changed in {} of the last {} first-parent commits, more than {}: move what the changes added to its homes, so the next change need not touch it",
                 doc.file,

@@ -275,7 +275,7 @@ pub(crate) fn debt<'a>(found: &BTreeMap<&'a str, Restates>, baseline: &Baseline)
         let mut evidence = json!(restates);
         evidence["held"] = json!({ "strings": held[0], "copies": held[1] });
         out.push(Debt {
-            file,
+            files: vec![file],
             summary: format!(
                 "`{file}` restates what the repo already says ({strings} strings, {copies} copies): point at the one place, and delete the copy"
             ),

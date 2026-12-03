@@ -64,7 +64,7 @@ pub(crate) fn debt<'a>(found: &Found<'a>, baseline: &Baseline) -> Vec<Debt<'a>> 
             .map(|(line, what)| json!({ "line": line, "found": what }))
             .collect();
         out.push(Debt {
-            file,
+            files: vec![file],
             summary: format!(
                 "`{file}` holds {} measured numbers, held at {held}: move each to the ADR of the decision it supports, with its command, or delete it",
                 all.len()

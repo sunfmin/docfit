@@ -1,0 +1,22 @@
+{
+  "tree": "c12b2cc17132c8f350a9f8bdc3fd0619515c9a03+d1fba762150c532c",
+  "picker": "codex:01a23a4f-d94c-7fa1-9e75-885d3f0ca362:default",
+  "author": "claude-code:399caadf-6cd4-5d7b-8fff-fb007935488d:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/refs.rs:229:58: replace > with >= in debt",
+        "why": "The new test initializes the baseline with every existing ref, leaving the case of a registered document with refs and no held count untested.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/refs.rs:247:31: replace == with != in owed",
+        "why": "The tests check the grouped task's files, evidence, and acceptance text without checking whether its summary uses the plural verb.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 80
+}
