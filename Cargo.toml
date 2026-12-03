@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "996efe85d259b443cf44840ed09640ea6efbc563" }
+agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "d57a6d1677d34754fc51cbe6d32e351c11d58d31" }
 clap = { version = "4.6.8", features = ["derive"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
