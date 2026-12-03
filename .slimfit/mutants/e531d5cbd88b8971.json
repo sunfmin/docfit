@@ -1,0 +1,39 @@
+{
+  "tree": "6cb21a51a4e96db7c4061392159a37ef5ef92dcc+d1fba762150c532c",
+  "picker": "codex:01a23a3f-bcc7-7491-b4d2-16b7317521d4:default",
+  "author": "claude-code:f65375ef-cf5b-5c75-b224-46bedc5d850b:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/tasks.rs:178:86: replace > with >= in debt",
+        "why": "The merged-task fixtures put README.md clearly over budget, leaving open whether a document exactly at its limit gains an over-budget debt.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/measurements.rs:59:22: replace || with && in debt",
+        "why": "The merged-task fixture still has a held measurement, so it may miss a stale measurement debt after the last finding is removed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/refs.rs:213:70: replace > with >= in debt",
+        "why": "Both merged README.md fixtures have a positive local-ref hold, leaving open whether a file with no hold can gain a local-refs debt.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/paragraph.rs:353:18: replace < with <= in excerpt",
+        "why": "The nested where assertions check paragraph homes, so an excerpt off by one at the truncation boundary could survive.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "tests/next.rs:34: a_baseline_with_debt_answers_one_task_of_each_kind"
+    ]
+  },
+  "added_lines": 65
+}
