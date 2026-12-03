@@ -93,7 +93,7 @@ pub(crate) fn debt<'a>(docs: &[Measured<'a>], history: &[Commit], hot: Hot) -> V
         let since = shrink.map(|i| &history[i].commit);
         let after = since.map_or(String::new(), |c| format!(", after {c} shrank it"));
         out.push(Debt {
-            file: doc.file,
+            files: vec![doc.file],
             summary: format!(
                 "`{}` changed in {} of the last {} first-parent commits{after}, more than {}: move what the changes added to its homes, so the next change need not touch it",
                 doc.file,

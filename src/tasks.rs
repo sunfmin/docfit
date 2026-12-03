@@ -1,9 +1,10 @@
 //! Decides `docfit next`: the debt the baseline holds, as tasks, one per
-//! file, each paying every debt of its file: the kind of each, the help
+//! file, each paying every debt of its file (but one task for every
+//! document that owes only local refs): the kind of each, the help
 //! topic whose steps pay it, and its accept. A file held to rehome that is
 //! still registered under no kind owes `rehome`; a document held over its
-//! budget that is still over it owes `over-budget`. A file held at a count
-//! of local refs, restatements or measurements that still holds one owes
+//! budget that is still over it owes `over-budget`. A document held at a
+//! count of local refs, restatements or measurements that still holds one owes
 //! that, its debt decided where its count is; a hot document owes
 //! `hot-file`, which no baseline holds; and a `docfit.toml` that still lists
 //! `local_issue_refs` owes the drop. Pure: the files judged, the baseline
@@ -23,10 +24,11 @@ pub(crate) const REHOME: &str = "rehome";
 /// The kind of `docfit next`'s task to drop `local_issue_refs`.
 pub(crate) const DROP: &str = "drop-local-issue-refs";
 
-/// One task of `docfit next`: a file and every debt of it, in the order of
+/// One task of `docfit next`: its files (one, but for documents that owe
+/// only local refs) and every debt of them, in the order of
 /// their kinds, the first its kind.
 pub(crate) struct Task<'a> {
-    pub(crate) file: &'a str,
+    pub(crate) files: Vec<&'a str>,
     pub(crate) pays: Vec<Pays>,
 }
 
@@ -41,9 +43,10 @@ pub(crate) struct Pays {
     pub(crate) accept: String,
 }
 
-/// Every task of `judged`'s debt, one per file, in the order `docfit next`
+/// Every task of `judged`'s debt, one per file (documents that owe only
+/// local refs, one for all), in the order `docfit next`
 /// answers them (by the kind of its first debt, then in path order), and
-/// each kind's count of debts.
+/// each kind's count of the files that owe it.
 pub(crate) fn list<'a>(
     judged: &Judged<'a>,
     held: &Baseline,
@@ -53,6 +56,20 @@ pub(crate) fn list<'a>(
 ) -> (Vec<Task<'a>>, Map<String, Value>) {
     let (docs, counted) = (&judged.docs, &judged.counted);
     let [rehome, over_budget] = debt(docs, &judged.strays, held);
+    let restates = restates::debt(&counted.restated, held);
+    let measurement = measurements::debt(&counted.measured, held);
+    let hot_file = hot::debt(docs, history, hot);
+    // A document's refs are paid in its own task when it owes another debt;
+    // every other document's, in one task.
+    let others = [&rehome, &over_budget, &restates, &measurement, &hot_file];
+    let owes = |file: &str| {
+        others
+            .iter()
+            .flat_map(|d| d.iter())
+            .any(|d| d.files.contains(&file))
+    };
+    let document = |file: &str| docs.iter().any(|d| d.file == file);
+    let local_refs = refs::debt(counted.refs, held, document, owes);
     // Each kind: its name, the topic of its steps, what the baseline holds
     // its file at until it is done (none: the hot file, which no baseline
     // holds, is done within its budget), and its debt.
@@ -63,30 +80,31 @@ pub(crate) fn list<'a>(
             "local-refs",
             "local-refs",
             Some("at a count of local refs"),
-            refs::debt(counted.refs, held),
+            local_refs,
         ),
         (
             "restates",
             "restates",
             Some("at a count of restatements"),
-            restates::debt(&counted.restated, held),
+            restates,
         ),
         (
             "measurement",
             "measurement",
             Some("at a count of measurements"),
-            measurements::debt(&counted.measured, held),
+            measurement,
         ),
-        ("hot-file", "hot-file", None, hot::debt(docs, history, hot)),
+        ("hot-file", "hot-file", None, hot_file),
     ];
     let (mut tasks, mut counts) = (Vec::<Task<'a>>::new(), Map::new());
-    let mut add = |file: &'a str, pays: Pays| match tasks.iter_mut().find(|t| t.file == file) {
-        Some(task) => task.pays.push(pays),
-        None => tasks.push(Task {
-            file,
-            pays: vec![pays],
-        }),
-    };
+    let mut add =
+        |files: Vec<&'a str>, pays: Pays| match tasks.iter_mut().find(|t| t.files == files) {
+            Some(task) => task.pays.push(pays),
+            None => tasks.push(Task {
+                files,
+                pays: vec![pays],
+            }),
+        };
     let listed = match rule {
         refs::Rule::Listed(names) => Some(names),
         refs::Rule::Unlisted(_) => None,
@@ -94,7 +112,7 @@ pub(crate) fn list<'a>(
     counts.insert(DROP.to_string(), json!(usize::from(listed.is_some())));
     if let Some(names) = listed {
         add(
-            CONFIG,
+            vec![CONFIG],
             Pays {
                 kind: DROP,
                 topic: DROP,
@@ -111,20 +129,21 @@ pub(crate) fn list<'a>(
         );
     }
     for (kind, topic, holds, debts) in debts {
-        counts.insert(kind.to_string(), json!(debts.len()));
+        let owing: usize = debts.iter().map(|d| d.files.len()).sum();
+        counts.insert(kind.to_string(), json!(owing));
         for debt in debts {
+            let named: Vec<_> = debt.files.iter().map(|f| format!("`{f}`")).collect();
+            let named = named.join(", ");
             let accept = match holds {
                 Some(holds) => format!(
-                    "`docfit ratchet`, then `docfit check` exits {EXIT_OK} and {BASELINE} no longer holds `{}` {holds}",
-                    debt.file
+                    "`docfit ratchet`, then `docfit check` exits {EXIT_OK} and {BASELINE} no longer holds {named} {holds}"
                 ),
                 None => format!(
-                    "`{}` is within its kind's budget (`evidence.{kind}.budget`), and `docfit check` exits {EXIT_OK}",
-                    debt.file
+                    "{named} is within its kind's budget (`evidence.{kind}.budget`), and `docfit check` exits {EXIT_OK}"
                 ),
             };
             add(
-                debt.file,
+                debt.files,
                 Pays {
                     kind,
                     topic,
@@ -138,11 +157,11 @@ pub(crate) fn list<'a>(
     (tasks, counts)
 }
 
-/// One file of debt: its path, a line saying what it is, and what was
+/// One debt: its files (one, but for documents' local refs), a line saying what it is, and what was
 /// measured of it (without what `docfit where` sees in it).
 #[derive(Debug, PartialEq)]
 pub(crate) struct Debt<'a> {
-    pub(crate) file: &'a str,
+    pub(crate) files: Vec<&'a str>,
     pub(crate) summary: String,
     pub(crate) evidence: Value,
 }
@@ -160,7 +179,7 @@ pub(crate) fn debt<'a>(
     for stray in strays {
         if let Some(Held::Rehome(Rehome { rehome: held, .. })) = baseline.get(stray.file) {
             rehome.push(Debt {
-                file: stray.file,
+                files: vec![stray.file],
                 summary: format!(
                     "`{}` ({} bytes) is registered under no kind, held to rehome: move its content to its homes",
                     stray.file, stray.bytes
@@ -191,7 +210,7 @@ pub(crate) fn debt<'a>(
             continue;
         }
         over_budget.push(Debt {
-            file: doc.file,
+            files: vec![doc.file],
             summary: format!(
                 "`{}` is {}, its budget: cut it to what its kind holds",
                 doc.file,
@@ -225,7 +244,7 @@ mod tests {
                 local_refs: None,
             }),
         );
-        assert_eq!(debt(&[], &strays, &baseline)[0][0].file, "NEW.md");
+        assert_eq!(debt(&[], &strays, &baseline)[0][0].files, ["NEW.md"]);
     }
 
     #[test]

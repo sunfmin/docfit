@@ -81,7 +81,7 @@ fn a_baseline_with_debt_answers_one_task_per_file_paying_each_of_its_kinds() {
     assert_eq!(over["where"]["paragraphs"][0]["home"], "delete");
     assert_eq!(
         readme["evidence"]["local-refs"],
-        json!({ "refs": [{ "line": 3, "ref": "proj#7" }], "held": 1 })
+        json!({ "refs": { "README.md": [{ "line": 3, "ref": "proj#7" }] }, "held": { "README.md": 1 } })
     );
     assert_eq!(
         readme["evidence"]["restates"],
@@ -150,11 +150,20 @@ fn a_document_over_its_budget_and_at_a_count_of_local_refs_is_one_task() {
     let task = &tasks[0];
     assert_eq!(task["kind"], "over-budget");
     assert_eq!(task["pays"], json!(["over-budget", "local-refs"]));
+    let summary = task["summary"].as_str().unwrap();
+    assert!(
+        summary.contains("`README.md` cites the local tracker 1 times"),
+        "{summary}"
+    );
     assert!(
         task["evidence"]["over-budget"]["size"].is_object(),
         "{task}"
     );
-    assert_eq!(task["evidence"]["local-refs"]["held"], 1, "{task}");
+    assert_eq!(
+        task["evidence"]["local-refs"]["held"],
+        json!({ "README.md": 1 }),
+        "{task}"
+    );
     let accept = task["accept"].as_str().unwrap();
     assert!(
         accept.contains("over its budget") && accept.contains("at a count of local refs"),
@@ -474,4 +483,90 @@ fn must_read_bytes_is_the_agent_docs_total_and_its_note_the_total_at_the_baselin
         "{answer}"
     );
     assert_eq!(docfit(dir.path(), &["check"]).0, 0);
+}
+
+#[test]
+fn only_documents_refs_are_a_task_all_in_one_and_a_code_files_are_held_by_check_alone() {
+    let dir = repo(&[
+        ("README.md", "# Readme\n\nAs proj#7 asked.\n"),
+        ("docs/adr/0001-x.md", "# X\n\nSee proj#8, and proj#9.\n"),
+        ("src/a.rs", "// proj#10\nfn a() {}\n"),
+    ]);
+    assert_eq!(docfit(dir.path(), &["init"]).0, 0);
+    let (code, answer) = docfit(dir.path(), &["next", "--all"]);
+    assert_eq!(code, 0, "{answer}");
+    one_task_per_file(&answer);
+    assert_eq!(answer["counts"]["local-refs"], 2, "{answer}");
+    let tasks = answer["tasks"].as_array().unwrap();
+    assert_eq!(tasks.len(), 1, "{answer}");
+    let task = &tasks[0];
+    assert_eq!(task["pays"], json!(["local-refs"]));
+    assert_eq!(task["files"], json!(["README.md", "docs/adr/0001-x.md"]));
+    assert_eq!(
+        task["evidence"]["local-refs"],
+        json!({
+            "refs": {
+                "README.md": [{ "line": 3, "ref": "proj#7" }],
+                "docs/adr/0001-x.md": [{ "line": 3, "ref": "proj#8" }, { "line": 3, "ref": "proj#9" }],
+            },
+            "held": { "README.md": 1, "docs/adr/0001-x.md": 2 },
+        })
+    );
+    let accept = task["accept"].as_str().unwrap();
+    assert!(
+        accept.contains("`README.md`") && accept.contains("`docs/adr/0001-x.md`"),
+        "{accept}"
+    );
+    assert!(!accept.contains("src/a.rs"), "{accept}");
+    let summary = task["summary"].as_str().unwrap();
+    assert!(
+        summary.starts_with(
+            "`README.md`, `docs/adr/0001-x.md` cite the local tracker 3 times, held at 3"
+        ),
+        "{summary}"
+    );
+    let topic = help(dir.path(), "local-refs");
+    assert!(
+        topic.contains("A file no kind registers, code among it, gets no task"),
+        "{topic}"
+    );
+    let out = isolated(Command::new(env!("CARGO_BIN_EXE_docfit")), dir.path())
+        .args(["next", "--help"])
+        .output()
+        .unwrap();
+    let manual = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        manual.contains("`local-refs`, a registered document the baseline holds")
+            && manual.contains("a file no kind registers, code among it, is no task"),
+        "{manual}"
+    );
+
+    // A document whose refs the baseline does not hold is no task: check is red on it.
+    std::fs::write(
+        dir.path().join("docs/adr/0002-y.md"),
+        "# Y\n\nAs proj#12 asked.\n",
+    )
+    .unwrap();
+    let config = std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap();
+    assert!(
+        config
+            .trim_end()
+            .ends_with("\"docs/adr/0001-x.md\" = \"adr\""),
+        "{config}"
+    );
+    let config = format!("{config}\"docs/adr/0002-y.md\" = \"adr\"\n");
+    std::fs::write(dir.path().join("docfit.toml"), config).unwrap();
+    common::git(dir.path(), &["add", "-A"]);
+    let (_, again) = docfit(dir.path(), &["next", "--all"]);
+    assert_eq!(again["tasks"][0]["files"], task["files"], "{again}");
+    assert_eq!(again["counts"]["local-refs"], 2, "{again}");
+    // The code file's ref is still held, and a new one there is red.
+    std::fs::write(
+        dir.path().join("src/a.rs"),
+        "// proj#10 proj#11\nfn a() {}\n",
+    )
+    .unwrap();
+    let (code, answer) = docfit(dir.path(), &["check"]);
+    assert_eq!(code, 1, "{answer}");
+    assert!(answer.to_string().contains("proj#11"), "{answer}");
 }
