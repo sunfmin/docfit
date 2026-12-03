@@ -97,7 +97,7 @@ pub(crate) fn history(top: &Path, n: usize) -> Result<Vec<Commit>, Vec<Refusal>>
     let out = String::from_utf8_lossy(&out);
     // Each commit: its header, and each file it changed with its blob before
     // and after (`:<mode> <mode> <before> <after> <status>\t<path>[\t<to>]`).
-    let commits: Vec<(&str, Vec<Change>)> = out
+    let commits: Vec<_> = out
         .split('\0')
         .filter(|c| !c.is_empty())
         .map(|c| {
@@ -111,19 +111,25 @@ pub(crate) fn history(top: &Path, n: usize) -> Result<Vec<Commit>, Vec<Refusal>>
                     let path = paths.rsplit('\t').next()?;
                     Some((before, after, path.to_string()))
                 })
-                .collect();
+                .collect::<Vec<_>>();
             (header, files)
         })
         .collect();
     let blobs: BTreeSet<&str> = commits
         .iter()
         .flat_map(|(_, files)| files.iter().flat_map(|(b, a, _)| [*b, *a]))
-        .filter(|blob| blob.bytes().any(|b| b != b'0'))
         .collect();
-    let sizes = sizes(top, &blobs)?;
-    let shrank = |before: &str, after: &str| match (sizes.get(before), sizes.get(after)) {
-        (Some(before), Some(after)) => after < before,
-        _ => false,
+    // `git cat-file` answers a line for each blob in order: its bytes, or
+    // that it is missing (a file added or deleted).
+    let input: String = blobs.iter().map(|b| format!("{b}\n")).collect();
+    let batch = ["cat-file", "--batch-check=%(objectsize)"];
+    let out = fed(top, &batch, input.into_bytes(), &[0])?;
+    let sizes: BTreeMap<&str, usize> = (blobs.iter())
+        .zip(String::from_utf8_lossy(&out).lines())
+        .filter_map(|(blob, size)| Some((*blob, size.parse().ok()?)))
+        .collect();
+    let shrank = |before: &str, after: &str| {
+        (sizes.get(before).zip(sizes.get(after))).is_some_and(|(b, a)| a < b)
     };
     Ok(commits
         .into_iter()
@@ -140,33 +146,6 @@ pub(crate) fn history(top: &Path, n: usize) -> Result<Vec<Commit>, Vec<Refusal>>
                 files: files.into_iter().map(|(_, _, path)| path).collect(),
             }
         })
-        .collect())
-}
-
-/// A file a commit changed: its blob before, its blob after, and its path.
-type Change<'a> = (&'a str, &'a str, String);
-
-/// The bytes of each of `blobs`, read in one `git cat-file`, which answers a
-/// line for each in order.
-fn sizes<'a>(
-    top: &Path,
-    blobs: &BTreeSet<&'a str>,
-) -> Result<BTreeMap<&'a str, usize>, Vec<Refusal>> {
-    if blobs.is_empty() {
-        return Ok(BTreeMap::new());
-    }
-    let input: String = blobs.iter().map(|b| format!("{b}\n")).collect();
-    let out = fed(
-        top,
-        &["cat-file", "--batch-check=%(objectsize)"],
-        input.into_bytes(),
-        &[0],
-    )?;
-    let out = String::from_utf8_lossy(&out);
-    Ok(blobs
-        .iter()
-        .zip(out.lines())
-        .filter_map(|(blob, size)| Some((*blob, size.parse().ok()?)))
         .collect())
 }
 
