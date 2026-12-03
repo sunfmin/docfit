@@ -139,6 +139,14 @@
       "reason": "deep enough after docfit#47 (edit moved out) and docfit#50 (adopt reads Config::unregistered, not check's JSON): three calls (config, check, adopt) hide parsing every key with every fault at once, glob matching, per-kind budgets and init's source-dir ignores; the rest is one Refusal per fault, which splitting would only scatter"
     }
   ],
+  "kept_levels": [
+    {
+      "suite": "rust",
+      "metric": "test_seconds",
+      "level": 14.561,
+      "reason": "the rise is docfit's features since 2026-11-25 (budgets, pointers, measurements, refs, restates, where, next with hot-file/rehome/local-refs, ADR numbers), each tested on the real binary in a throwaway git repo: 118 tests whose time is process spawns (git init/add, docfit, its git calls, ~10-20ms each), summed to ~13.7s but ~3.5s by the wall clock in parallel; the two looping tests now share one repo (measurements 0.565s -> 0.208s), the rest are one-repo scenarios"
+    }
+  ],
   "measured": {
     "rust": {
       "uncovered_lines": 1,
