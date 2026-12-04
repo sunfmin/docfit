@@ -1,0 +1,7 @@
+{
+  "tree": "d1c09356df604445c448ffb9115089cc2246b03f+d1fba762150c532c",
+  "picker": "codex:01a23f42-24fd-78f0-afdf-0941b6bb88ac:default",
+  "author": "claude-code:77c36e85-17db-5889-a74d-692c3ec520dd:opus",
+  "none": "Every candidate replaces the entire CLI dispatcher, so any command test that checks its output would kill it without exercising the changed handling of next --all.",
+  "added_lines": 3
+}
