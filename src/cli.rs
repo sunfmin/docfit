@@ -374,9 +374,8 @@ enum Cmd {
         verbatim_doc_comment
     )]
     Next {
-        /// Every task, as `tasks`, rather than the first.
-        #[arg(long, verbatim_doc_comment)]
-        all: bool,
+        #[command(flatten)]
+        all: agent_help::All,
         /// The repository to read (default: the one containing the current directory).
         #[arg(long, verbatim_doc_comment)]
         repo: Option<PathBuf>,
@@ -504,7 +503,7 @@ pub(crate) fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> (String
         Cmd::Init { repo } => init(repo).unwrap_or_else(refused),
         Cmd::Ratchet { repo, local_refs } => ratchet(repo, local_refs).unwrap_or_else(refused),
         Cmd::Where { file } => place(&file).unwrap_or_else(refused),
-        Cmd::Next { all, repo } => next(repo, all).unwrap_or_else(refused),
+        Cmd::Next { all, repo } => next(repo, all.all).unwrap_or_else(refused),
         Cmd::Help { topic: None } => (help.index().expect("checked"), EXIT_OK),
         Cmd::Help { topic: Some(topic) } => match help.topic_help(&topic) {
             Ok(markdown) => (markdown, EXIT_OK),
