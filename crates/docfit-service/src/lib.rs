@@ -16,6 +16,8 @@ mod restates;
 mod survey;
 mod tasks;
 
+pub use docfit_core::{Answer, Request};
+
 use budget::{BASELINE, Baseline};
 use documents::{CONFIG, Refusal};
 use kind::Kind;
@@ -31,40 +33,6 @@ const EXIT_OK: u8 = 0;
 const EXIT_FAULTS: u8 = 1;
 /// The command could not finish: a bad command line, or a repo it cannot read.
 const EXIT_ERROR: u8 = 2;
-
-/// A command, as the command line gives it.
-pub enum Request {
-    Check {
-        repo: Option<PathBuf>,
-    },
-    Init {
-        repo: Option<PathBuf>,
-        dry_run: bool,
-    },
-    Ratchet {
-        repo: Option<PathBuf>,
-        local_refs: bool,
-        dry_run: bool,
-    },
-    Next {
-        repo: Option<PathBuf>,
-        all: bool,
-        /// The tool and version that lists the tasks, `docfit <version>`.
-        by: String,
-        /// The steps of each topic of the manual: what `docfit help <topic>`
-        /// prints, without its title.
-        steps: BTreeMap<String, String>,
-    },
-    Where {
-        file: PathBuf,
-    },
-}
-
-/// What a command prints, and the code it exits with.
-pub struct Answer {
-    pub text: String,
-    pub code: u8,
-}
 
 /// Answers `request`.
 pub fn handle(request: Request) -> Answer {
