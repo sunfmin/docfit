@@ -1,11 +1,19 @@
 #!/bin/sh
-# The fast gate (factorium.toml): fmt, clippy, then slimfit runs the tests once and checks them against .slimfit/baseline.json, then truefit checks the stand-ins, then the built docfit checks this repo's own documents, then the release script short of publishing.
+# The fast gate (factorium.toml): fmt, Flux (verify.sh), clippy, then slimfit runs the tests once and checks them against .slimfit/baseline.json, then truefit checks the stand-ins, then the built docfit checks this repo's own documents, then the release script short of publishing.
 set -eu
 cd "$(dirname "$0")"
-[ -d "$HOME/.cargo/bin" ] && PATH="$HOME/.cargo/bin:$PATH"
+# The gate runs on the Rust nightly the installed flux-toolchain names, the
+# one Flux runs on (`./verify.sh --toolchain`), whatever rust-toolchain.toml,
+# the release's, pins.
+PATH="$HOME/.cargo/bin:$PATH"
+RUSTUP_TOOLCHAIN=$(./verify.sh --toolchain)
+export PATH RUSTUP_TOOLCHAIN
 
-cargo fmt --check
-cargo clippy --all-targets --quiet -- -D warnings
+cargo fmt --all --check
+# Flux runs alone, before anything else is built: every function of every
+# pure crate checked, none trusted or ignored (`agent-cli help flux`).
+./verify.sh --gate
+cargo clippy --workspace --all-targets --quiet -- -D warnings
 slimfit check
 # Each stand-in answers every case of its contract (truefit.toml); none is declared yet.
 truefit contract >/dev/null || truefit contract
