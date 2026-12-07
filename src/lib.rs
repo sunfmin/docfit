@@ -1,51 +1,23 @@
-//! The command line, read against the manual: its commands, the manual's
-//! pages, and what docfit exits with.
+//! docfit: keeps a repo's documents each in its one home, within its budget.
+//! `docfit --help` is the manual and its only copy.
+//!
+//! The command line, read against the manual: its commands and the
+//! manual's pages. It parses a command into a `Request`, has
+//! `docfit_service::handle` answer it, and prints the `Answer`.
 
-use crate::budget::{BASELINE, Baseline};
-use crate::documents::{self, CONFIG, Refusal};
-use crate::edit;
-use crate::hot;
-use crate::kind::Kind;
-use crate::paragraph::{self, Home};
-use crate::pointers;
-use crate::refs;
-use crate::repo;
-use crate::restates;
-use crate::survey::{Seen, Survey, baseline, config, must_read_then, tracked_text, write, written};
-use crate::tasks;
 use agent_help::{Help, Topic};
 use clap::{FromArgMatches, Parser, Subcommand};
-use serde_json::{Map, Value, json};
-use std::path::{Path, PathBuf};
+use docfit_service::{Answer, Request, handle, refused};
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::ExitCode;
 
-/// The command finished and found nothing wrong.
-pub(crate) const EXIT_OK: i32 = 0;
-/// The command finished and found faults, each with its fix.
-pub(crate) const EXIT_FAULTS: i32 = 1;
-/// The command could not finish: a bad command line, or a repo it cannot read.
-pub(crate) const EXIT_ERROR: i32 = 2;
+// build.rs runs it to stamp the version; compiled here too, for its tests.
+#[cfg_attr(not(test), allow(dead_code))]
+mod version;
 
-/// Keeps a repo's documents each in its one home, within its budget.
-///
-/// A CLI for AI coding agents, beside slimfit (code size and tests) and truefit (ties to the real system). Run `docfit <command> --help` before a command's first run.
-///
-/// A repo declares its documents in `docfit.toml`, at its top: each Markdown file git tracks, unless it ignores it (see `docfit check --help`), is registered by a glob under one kind, and a kind says who reads the file and what it holds, nothing else. The kinds are fixed in docfit:
-///
-/// {const:KINDS}
-///
-/// Promises live in ADRs: there is no spec kind.
-///
-/// ## Budgets
-///
-/// Each document has a budget: its size in bytes, and its longest paragraph in characters. A paragraph is a run of non-blank lines outside fenced code, its lines joined on a space; a list item and a table row are each one, and a heading is none. A budget on paragraphs catches the one that grows without end, and leaves prose as it is written: split a paragraph over its budget, or move part of it to its home. The table above gives each kind's default; a `docfit.toml` entry may set its own (see `docfit check --help`). `docfit check` is red on a document over its budget, unless the baseline, `{const:BASELINE}`, holds it at more: then it is red only once it grows past what the baseline holds. `docfit ratchet` moves the baseline down to the documents' sizes now, and never up. A Markdown file no kind fits (there is no spec kind) may be held **to rehome**: `docfit check` is green on it while it does not grow, and red once it does; `docfit ratchet` only shrinks what it is held at, and drops it once the file is gone or registered under a kind. A pointer broken when a repo adopts docfit is held too, by its document and the pointer: `docfit check` is green on it, and red on a pointer broken since; `docfit ratchet` drops it once it is fixed, and never adds one. So a repo adopting docfit with a document far over its budget, a broken pointer, or a file no kind fits, runs `docfit init` (or, with its `docfit.toml` written, `docfit ratchet`) once and is green that day, and every change after can only shrink it.
-///
-/// ## Pointers
-///
-/// What a document points at stays true: each repo path it names in backticks or links to, and each ADR it names by number (`ADR 0007` is a file `{const:ADRS}0007-*`), must be a path git tracks, or a directory holding one, or a path git ignores. `docfit check` is red on one that is not, naming the document, the line and what is missing. A pointer that breaks shows at once; a copy that goes stale shows nowhere, so point rather than copy: `docfit check` is red on a new copy of a catalog's string or of another file's lines (`docfit check --help`, Restatements).
-///
-/// ## Output
-///
-/// Every command prints one JSON object on stdout with a `next` field: what to do next. A command that finds faults exits {const:EXIT_FAULTS}; each fault carries its `fix`. Nothing wrong exits {const:EXIT_OK}. A command that cannot finish exits {const:EXIT_ERROR} with `{"error": [{"fault": "...", "fix": "..."}, ...]}`: every fault it found, each with the command or edit that fixes it. Do every fix, then run the command again.
+agent_help::binary!("docfit");
+
 #[derive(Parser)]
 #[command(
     name = "docfit",
@@ -453,39 +425,40 @@ struct MeasurementTopic;
 #[topic(name = "hot-file")]
 struct HotFileTopic;
 
-pub(crate) fn help() -> Help {
-    Help::new(<Cli as clap::CommandFactory>::command())
+fn help() -> Help {
+    let help = Help::new(<Cli as clap::CommandFactory>::command())
         .topic::<RehomeTopic>()
         .topic::<LocalRefsTopic>()
         .topic::<DropTopic>()
         .topic::<RestatesTopic>()
         .topic::<MeasurementTopic>()
-        .topic::<HotFileTopic>()
-        .constant("KINDS", Kind::table())
-        .constant("HOMES", Home::table())
-        .constant("BASELINE", BASELINE)
-        .constant("CONFIG", CONFIG)
-        .constant("IGNORED", quoted(&documents::IGNORED))
-        .constant("LOCAL_REFS", refs::KEY)
-        .constant("NOT_REFS", refs::NOT)
-        .constant("DROP", tasks::DROP)
-        .constant("HOT", hot::shown())
-        .constant("HOT_SHOWN", hot::SHOWN)
-        .constant("MUST_READ", MUST_READ)
-        .constant("RUN", restates::RUN)
-        .constant("UNMEASURED", quoted(&Kind::UNMEASURED.map(Kind::name)))
-        .constant("UNITS", quoted(&paragraph::UNITS))
-        .constant("SOURCE", quoted(&documents::SOURCE))
-        .constant("ADRS", pointers::ADRS)
-        .constant("EXTENSIONS", pointers::extensions())
-        .constant("EXIT_OK", EXIT_OK)
-        .constant("EXIT_FAULTS", EXIT_FAULTS)
-        .constant("EXIT_ERROR", EXIT_ERROR)
+        .topic::<HotFileTopic>();
+    docfit_service::constants()
+        .into_iter()
+        .fold(help, |help, (name, value)| help.constant(name, value))
 }
 
-/// The command line's answer and exit code. `--help`, `--version` and a
-/// command line clap refuses print and exit here, as clap does.
-pub(crate) fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> (String, i32) {
+/// The topics whose steps `docfit next` gives a task.
+const TOPICS: [&str; 6] = [
+    RehomeTopic::NAME,
+    LocalRefsTopic::NAME,
+    DropTopic::NAME,
+    RestatesTopic::NAME,
+    MeasurementTopic::NAME,
+    HotFileTopic::NAME,
+];
+
+/// Runs the command line `args` and prints its answer. `--help`,
+/// `--version` and a command line clap refuses print and exit here, as clap
+/// does.
+pub fn main(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
+    let answer = answer(args);
+    // A reader that closes early ends the answer quietly.
+    let _ = writeln!(std::io::stdout().lock(), "{}", answer.text.trim_end());
+    ExitCode::from(answer.code)
+}
+
+fn answer(args: impl IntoIterator<Item = std::ffi::OsString>) -> Answer {
     let help = help();
     let command = help
         .clap()
@@ -496,311 +469,43 @@ pub(crate) fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> (String
     {
         Ok(cli) => cli,
         Err(e) if !e.use_stderr() => e.exit(),
-        Err(e) => return refused(vec![refusal(e.to_string().trim(), "run `docfit --help`")]),
+        Err(e) => return refused(e.to_string().trim(), "run `docfit --help`"),
     };
-    match cli.command {
-        Cmd::Check { repo } => check(repo).unwrap_or_else(refused),
-        Cmd::Init { repo } => init(repo).unwrap_or_else(refused),
-        Cmd::Ratchet { repo, local_refs } => ratchet(repo, local_refs).unwrap_or_else(refused),
-        Cmd::Where { file } => place(&file).unwrap_or_else(refused),
-        Cmd::Next { all, repo } => next(repo, all.all).unwrap_or_else(refused),
-        Cmd::Help { topic: None } => (help.index().expect("checked"), EXIT_OK),
-        Cmd::Help { topic: Some(topic) } => match help.topic_help(&topic) {
-            Ok(markdown) => (markdown, EXIT_OK),
-            Err(e) => refused(vec![refusal(
-                e.to_string().trim(),
-                "run `docfit --help` for the topics",
-            )]),
-        },
-    }
-}
-
-fn top(repo: Option<PathBuf>) -> Result<PathBuf, Vec<Refusal>> {
-    repo::top(&repo.unwrap_or_else(|| PathBuf::from(".")))
-}
-
-fn check(repo: Option<PathBuf>) -> Result<(String, i32), Vec<Refusal>> {
-    let top = top(repo)?;
-    let survey = Survey::at(&top)?;
-    let judged = survey.judged(&top)?;
-    let held = baseline(&top)?;
-    let faults = judged.faults(held.as_ref(), repo::added(&top));
-    let tighter = held
-        .as_ref()
-        .is_some_and(|h| &judged.ratcheted(Some(h), Some(h)) != h);
-    let off = match survey.config.refs {
-        refs::Rule::Listed(_) => format!(
-            "; {CONFIG} still has `{}`, from docfit 0.1.3: run `docfit ratchet --local-refs` once (`docfit check --help`, What trips you up)",
-            refs::KEY
-        ),
-        refs::Rule::Unlisted(_) => String::new(),
-    };
-    let (code, next) = match faults.first() {
-        Some(first) => (EXIT_FAULTS, first["fix"].clone()),
-        None if tighter => (
-            EXIT_OK,
-            json!(format!(
-                "run `docfit ratchet`: a file shrank or went, and {BASELINE} can hold it tighter{off}"
-            )),
-        ),
-        None => (
-            EXIT_OK,
-            json!(format!(
-                "nothing to do: every Markdown file is registered under one kind, within its budget, or held to rehome{off}"
-            )),
-        ),
-    };
-    let kinds: std::collections::BTreeMap<_, _> = survey
-        .answer
-        .documents
-        .iter()
-        .map(|(f, d)| (f, d.kind.name()))
-        .collect();
-    Ok((
-        pretty(&json!({ "documents": kinds, "faults": faults, "next": next })),
-        code,
-    ))
-}
-
-fn init(repo: Option<PathBuf>) -> Result<(String, i32), Vec<Refusal>> {
-    let top = top(repo)?;
-    let config = config(&top)?;
-    let files = repo::tracked(&top)?;
-    let adoption = documents::adopt(config.as_deref(), &files)?;
-    let text = adoption.text;
-    let survey = Survey::of(&top, &text, files)?;
-    let judged = survey.judged(&top)?;
-    let held = baseline(&top)?;
-    let adopted = held.is_none();
-    let next = judged.adopted(held.as_ref());
-    let wrote_baseline = held.as_ref() != Some(&next);
-    if wrote_baseline {
-        write(&top.join(BASELINE), &(pretty(&json!(next)) + "\n"))?;
-    }
-    let wrote_config = config.as_deref() != Some(text.as_str());
-    if wrote_config {
-        write(&top.join(CONFIG), &text)?;
-    }
-    let rehome: Vec<Value> = judged
-        .strays
-        .iter()
-        .filter(|_| adopted)
-        .map(|s| json!({ "file": s.file, "size": s.bytes, "kinds": s.fault["kinds"], "fix": s.fault["fix"] }))
-        .collect();
-    let faults = judged.faults(Some(&next), |_| None);
-    let changed = wrote_baseline || wrote_config;
-    let then = match faults.first() {
-        Some(first) => first["fix"].clone(),
-        None if changed => json!(format!(
-            "commit {CONFIG} and {BASELINE}, then `docfit check`; register a file in `rehome` under a kind where one fits it"
-        )),
-        None => json!("nothing to adopt: run `docfit check`"),
-    };
-    let registered: std::collections::BTreeMap<_, _> = adoption
-        .registered
-        .iter()
-        .map(|(f, k)| (f, k.name()))
-        .collect();
-    let ignored: Vec<Value> = adoption
-        .ignored
-        .iter()
-        .map(|(glob, files)| json!({ "glob": glob, "files": files }))
-        .collect();
-    Ok((
-        pretty(&json!({
-            "registered": registered, "ignored": ignored, "rehome": rehome, "faults": faults, "baseline": next,
-            "changed": changed, "next": then,
-        })),
-        EXIT_OK,
-    ))
-}
-
-fn ratchet(repo: Option<PathBuf>, local_refs: bool) -> Result<(String, i32), Vec<Refusal>> {
-    let top = top(repo)?;
-    let had = written(&top)?;
-    // `--local-refs`: the config without `local_issue_refs`, so the refs are
-    // counted by the rule, and each file held at its count now.
-    let text = if local_refs { dropped(&had)? } else { had };
-    let survey = Survey::of(&top, &text, repo::tracked(&top)?)?;
-    let judged = survey.judged(&top)?;
-    let held = baseline(&top)?;
-    // `--local-refs` holds each file's refs as on a repo without a baseline.
-    let refs_held = held.as_ref().filter(|_| !local_refs);
-    let next = judged.ratcheted(held.as_ref(), refs_held);
-    if local_refs {
-        write(&top.join(CONFIG), &text)?;
-    }
-    let changed = held.as_ref() != Some(&next);
-    if changed {
-        write(&top.join(BASELINE), &(pretty(&json!(next)) + "\n"))?;
-    }
-    let then = if local_refs {
-        format!("commit {CONFIG} and {BASELINE}, then `docfit check`")
-    } else if changed {
-        format!("commit {BASELINE} with the change, then `docfit check`")
-    } else {
-        "nothing to ratchet: run `docfit check`".to_string()
-    };
-    Ok((
-        pretty(&json!({ "changed": changed || local_refs, "baseline": next, "next": then })),
-        EXIT_OK,
-    ))
-}
-
-/// `text`, a `docfit.toml`, without its `local_issue_refs`: refused when it
-/// has none, so the refs are held anew by the rule once.
-fn dropped(text: &str) -> Result<String, Vec<Refusal>> {
-    let key = refs::KEY;
-    let has = text
-        .parse::<toml::Table>()
-        .is_ok_and(|t| t.contains_key(key));
-    if !has {
-        return Err(vec![refusal(
-            &format!(
-                "{CONFIG} has no `{key}`: its refs are already held by the rule (`docfit help local-refs`), and only that once may they move up"
-            ),
-            "run `docfit ratchet`",
-        )]);
-    }
-    edit::without(text, key).map_err(|mut r| {
-        r.fix.push_str(", then run `docfit ratchet --local-refs`");
-        vec![r]
-    })
-}
-
-fn next(repo: Option<PathBuf>, all: bool) -> Result<(String, i32), Vec<Refusal>> {
-    let top = top(repo)?;
-    let seen = Seen::at(&top)?;
-    let survey = &seen.survey;
-    let judged = survey.judged(&top)?;
-    let (held, mut notes) = match baseline(&top)? {
-        Some(held) => (held, Vec::<String>::new()),
-        None => (
-            Baseline::new(),
-            vec![format!(
-                "no {BASELINE}: nothing is held, so no debt is listed; `docfit init` adopts docfit and writes it"
-            )],
-        ),
-    };
-    let history = repo::history(&top, survey.config.hot.window)?;
-    let (listed, mut counts) = tasks::list(
-        &judged,
-        &held,
-        &survey.config.refs,
-        &history,
-        survey.config.hot,
-    );
-    let mut tasks = Vec::new();
-    for task in listed {
-        let (mut kinds, mut summaries, mut accepts) = (Vec::new(), Vec::new(), Vec::new());
-        let (mut topics, mut evidence) = (Vec::new(), Map::new());
-        for mut pays in task.pays {
-            // A rehome's steps start from `docfit where`: its answer is evidence.
-            // A rehome's task is of its one file.
-            if pays.topic == tasks::REHOME {
-                let file = task.files[0];
-                let text = tracked_text(&top, file).map_err(|r| vec![r])?;
-                pays.evidence["where"] = seen.place(file, &text);
-            }
-            if !topics.contains(&pays.topic) {
-                topics.push(pays.topic);
-            }
-            kinds.push(pays.kind);
-            summaries.push(pays.summary);
-            accepts.push(pays.accept);
-            evidence.insert(pays.kind.to_string(), pays.evidence);
-        }
-        // One topic's steps are its text; several are each under its name.
-        let steps = match topics[..] {
-            [topic] => steps(topic),
-            _ => topics
+    let request = match cli.command {
+        Cmd::Check { repo } => Request::Check { repo },
+        Cmd::Init { repo } => Request::Init { repo },
+        Cmd::Ratchet { repo, local_refs } => Request::Ratchet { repo, local_refs },
+        Cmd::Where { file } => Request::Where { file },
+        Cmd::Next { all, repo } => Request::Next {
+            repo,
+            all: all.all,
+            by: format!("docfit {}", env!("DOCFIT_VERSION")),
+            steps: TOPICS
                 .iter()
-                .map(|t| format!("## docfit help {t}\n\n{}", steps(t)))
-                .collect::<Vec<_>>()
-                .join("\n\n"),
-        };
-        tasks.push(json!({
-            "kind": kinds[0], "pays": kinds, "summary": summaries.join("; "), "files": task.files,
-            "steps": steps, "accept": accepts.join("; and "), "evidence": evidence,
-        }));
-    }
-    let must_read = judged.must_read();
-    counts.insert(MUST_READ.to_string(), json!(must_read));
-    notes.push(match must_read_then(&top) {
-        Some((commit, then)) => format!("{MUST_READ} {must_read}, was {then} at {commit}, the commit {BASELINE} was last written in"),
-        None => format!("{MUST_READ} {must_read}; no commit has written {BASELINE} beside a {CONFIG}, so it is compared with nothing"),
-    });
-    let then = if tasks.is_empty() {
-        "nothing to do: the baseline holds no debt that is still there"
-    } else {
-        "do the first task by its steps, then its accept, and commit; then `docfit next` again"
+                .map(|t| (t.to_string(), steps(&help, t)))
+                .collect(),
+        },
+        Cmd::Help { topic: None } => return said(help.index().expect("checked")),
+        Cmd::Help { topic: Some(topic) } => {
+            return match help.topic_help(&topic) {
+                Ok(markdown) => said(markdown),
+                Err(e) => refused(e.to_string().trim(), "run `docfit --help` for the topics"),
+            };
+        }
     };
-    let mut answer = json!({
-        "by": format!("docfit {}", env!("DOCFIT_VERSION")),
-        "counts": counts, "notes": notes, "next": then,
-    });
-    if all {
-        answer["tasks"] = json!(tasks);
-    } else {
-        answer["task"] = tasks.into_iter().next().unwrap_or(Value::Null);
-    }
-    Ok((pretty(&answer), EXIT_OK))
+    handle(request)
+}
+
+fn said(text: String) -> Answer {
+    Answer { text, code: 0 }
 }
 
 /// The steps of a `docfit next` task: what `docfit help <topic>` prints,
 /// without its title.
-fn steps(topic: &str) -> String {
-    let text = help().topic_help(topic).expect("the manual is whole");
+fn steps(help: &Help, topic: &str) -> String {
+    let text = help.topic_help(topic).expect("the manual is whole");
     let (_, body) = text.split_once('\n').expect("a title, then the text");
     body.trim().to_string()
-}
-
-/// The count of the agent documents' bytes in `docfit next`'s `counts`.
-const MUST_READ: &str = "must_read_bytes";
-
-fn place(file: &Path) -> Result<(String, i32), Vec<Refusal>> {
-    let unreadable = |e: std::io::Error| {
-        vec![refusal(
-            &format!("cannot read `{}`: {e}", file.display()),
-            "give the path of a document in a git repository, from the current directory",
-        )]
-    };
-    let path = file.canonicalize().map_err(unreadable)?;
-    let text = std::fs::read_to_string(&path).map_err(unreadable)?;
-    let top = repo::top(path.parent().expect("a file is in a directory"))?;
-    let top = top.canonicalize().map_err(unreadable)?;
-    let name = path
-        .strip_prefix(&top)
-        .expect("git's top holds the file")
-        .to_string_lossy()
-        .into_owned();
-    let seen = Seen::at(&top)?;
-    Ok((pretty(&seen.place(&name, &text)), EXIT_OK))
-}
-
-/// `names`, each in backticks, comma-separated.
-fn quoted(names: &[&str]) -> String {
-    names
-        .iter()
-        .map(|n| format!("`{n}`"))
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-pub(crate) fn refusal(fault: &str, fix: &str) -> Refusal {
-    Refusal {
-        fault: fault.to_string(),
-        fix: fix.to_string(),
-    }
-}
-
-/// A command that could not finish: every fault and its fix, exit {EXIT_ERROR}.
-fn refused(refusals: Vec<Refusal>) -> (String, i32) {
-    (pretty(&json!({ "error": refusals })), EXIT_ERROR)
-}
-
-fn pretty(value: &Value) -> String {
-    serde_json::to_string_pretty(value).expect("json")
 }
 
 #[cfg(test)]

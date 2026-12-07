@@ -10,8 +10,8 @@
 //! `local_issue_refs` owes the drop. Pure: the files judged, the baseline
 //! and the history arrive as arguments.
 
+use crate::EXIT_OK;
 use crate::budget::{BASELINE, Baseline, Held, Measured, Rehome, Size, Stray};
-use crate::cli::EXIT_OK;
 use crate::documents::CONFIG;
 use crate::hot::{self, Commit, Hot};
 use crate::survey::Judged;

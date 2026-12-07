@@ -157,10 +157,18 @@ version = "0.1.0"
 dependencies = [
  "agent-help",
  "clap",
+ "docfit-service",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "docfit-service"
+version = "0.1.0"
+dependencies = [
  "globset",
  "serde",
  "serde_json",
- "tempfile",
  "toml",
 ]
 
