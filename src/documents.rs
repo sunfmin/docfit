@@ -165,7 +165,7 @@ pub(crate) fn config(config: &str) -> Result<Config, Vec<Refusal>> {
         .collect();
     let refs = refs::read(&table).unwrap_or_else(|mut r| {
         refusals.append(&mut r);
-        refs::Rule::Unlisted(Vec::new())
+        refs::Rule::default()
     });
     let hot = hot::read(table.get(hot::KEY)).unwrap_or_else(|r| {
         refusals.push(r);

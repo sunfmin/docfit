@@ -105,10 +105,7 @@ pub(crate) fn list<'a>(
                 pays: vec![pays],
             }),
         };
-    let listed = match rule {
-        refs::Rule::Listed(names) => Some(names),
-        refs::Rule::Unlisted(_) => None,
-    };
+    let listed = rule.listed();
     counts.insert(DROP.to_string(), json!(usize::from(listed.is_some())));
     if let Some(names) = listed {
         add(

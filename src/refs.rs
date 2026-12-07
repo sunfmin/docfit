@@ -28,6 +28,23 @@ pub(crate) enum Rule {
     Unlisted(Vec<String>),
 }
 
+impl Rule {
+    /// The names [`KEY`] lists, while `docfit.toml` still has it.
+    pub(crate) fn listed(&self) -> Option<&[String]> {
+        match self {
+            Rule::Listed(names) => Some(names),
+            Rule::Unlisted(_) => None,
+        }
+    }
+}
+
+impl Default for Rule {
+    /// The rule with nothing excepted: every name's `<name>#<digits>` a ref.
+    fn default() -> Self {
+        Rule::Unlisted(Vec::new())
+    }
+}
+
 /// The rule `table`, `docfit.toml` read, gives: by [`KEY`]'s names when it
 /// has one, else every name but [`NOT`]'s; a refusal for each of them that is
 /// not a list of names its grammar allows.
@@ -303,10 +320,13 @@ fn owed<'a>(files: Vec<(&'a str, &'a Vec<Ref>, usize)>) -> Debt<'a> {
     }
 }
 
-/// Whether `baseline` holds any file's refs: a repo whose baseline holds none
-/// has not adopted the check yet.
-pub(crate) fn adopted(baseline: &Baseline) -> bool {
-    baseline.values().any(|h| count(h) > 0)
+/// `next` holding each file's refs at its count now, when it holds no file's
+/// refs yet: `docfit init`'s adoption, which leaves refs already adopted as
+/// they are.
+pub(crate) fn adopt(found: &Found, next: &mut Baseline) {
+    if !next.values().any(|h| count(h) > 0) {
+        ratchet(found, None, next);
+    }
 }
 
 // The tests' inputs are the detector's test data, its refs in string literals, which it reads as none.

@@ -536,12 +536,12 @@ fn check(repo: Option<PathBuf>) -> Result<(String, i32), Vec<Refusal>> {
     let tighter = held
         .as_ref()
         .is_some_and(|h| &judged.ratcheted(Some(h), Some(h)) != h);
-    let off = match survey.config.refs {
-        refs::Rule::Listed(_) => format!(
+    let off = match survey.config.refs.listed() {
+        Some(_) => format!(
             "; {CONFIG} still has `{}`, from docfit 0.1.3: run `docfit ratchet --local-refs` once (`docfit check --help`, What trips you up)",
             refs::KEY
         ),
-        refs::Rule::Unlisted(_) => String::new(),
+        None => String::new(),
     };
     let (code, next) = match faults.first() {
         Some(first) => (EXIT_FAULTS, first["fix"].clone()),

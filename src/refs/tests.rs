@@ -111,3 +111,37 @@ fn a_literal_ends_with_its_line_and_markdown_reads_quotes_as_text() {
         [(1, "c#3".into())]
     );
 }
+
+#[test]
+fn only_a_listed_rule_answers_its_names() {
+    let names = vec!["lore".to_string()];
+    assert_eq!(Rule::Listed(names.clone()).listed(), Some(&names[..]));
+    assert_eq!(Rule::Unlisted(names).listed(), None);
+}
+
+fn held_at(file: &str, refs: usize, bytes: Option<usize>) -> Baseline {
+    let hold = Hold {
+        bytes,
+        local_refs: Some(refs).filter(|r| *r > 0),
+        ..Hold::default()
+    };
+    BTreeMap::from([(file.to_string(), Held::Over(hold))])
+}
+
+fn found_refs(file: &str, rule: &Rule, text: &str) -> Found {
+    BTreeMap::from([(file.to_string(), find(file, text, rule))])
+}
+
+#[test]
+fn adopt_holds_the_refs_beside_a_hold_of_none_and_leaves_refs_already_held() {
+    let rule = Rule::default();
+    let found = found_refs("a.md", &rule, "lore#1 lore#2 lore#3\n");
+
+    let mut next = held_at("a.md", 0, Some(9));
+    adopt(&found, &mut next);
+    assert_eq!(next, held_at("a.md", 3, Some(9)));
+
+    let mut next = held_at("a.md", 1, None);
+    adopt(&found, &mut next);
+    assert_eq!(next, held_at("a.md", 1, None));
+}

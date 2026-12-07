@@ -1,0 +1,28 @@
+{
+  "tree": "0f8e98789c9bbcb30fbade02b12c48f1bb23d5bb+d1fba762150c532c",
+  "picker": "codex:01a24fc7-0313-71a1-ad50-97746caca5c9:default",
+  "author": "claude-code:c436bbca-a42e-552d-9d29-32437181d77a:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/refs.rs:34:9: replace Rule::listed -> Option<&[String]> with None",
+        "why": "A test can verify that legacy names still govern ref detection while missing both the migration notice in check and the task to drop the legacy key.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/refs.rs:327:40: replace > with >= in adopt",
+        "why": "A baseline with file entries but zero held refs must still adopt refs, a case a test starting with an empty baseline would miss.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/refs.rs:327:40: replace > with < in adopt",
+        "why": "A first-init test would miss a second init overwriting held ref counts after the source refs change.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 23
+}
