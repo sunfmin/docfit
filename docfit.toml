@@ -5,3 +5,4 @@ ignore = ["tests/where.rs"]
 [documents]
 "README.md" = "readme"
 "CLAUDE.md" = "agent"
+"skills/docfit/SKILL.md" = "skill"
