@@ -13,7 +13,7 @@ use crate::repo;
 use crate::restates;
 use crate::survey::{Seen, Survey, baseline, config, must_read_then, tracked_text, write, written};
 use crate::tasks;
-use agent_help::{Help, Topic};
+use agent_help::{DryRun, Help, Topic};
 use clap::{FromArgMatches, Parser, Subcommand};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
@@ -170,7 +170,7 @@ enum Cmd {
     ///
     /// ## What it reads and writes
     ///
-    /// It reads what `docfit check` reads; without a `{const:CONFIG}` it starts one. First it ignores Markdown that is code or a test's data: for each Markdown file git tracks that no glob ignores or registers, with one of {const:SOURCE} as a directory in its path, it adds the first such directory, as `<path>/**` (`crates/cli/src/**`), to `ignore`, unless an entry registers a file under it; the list is written again on one line where it was, or, without one, before the first table. Then it adds a line `"<path>" = "<kind>"` to the `[documents]` table for each Markdown file git tracks that no glob matches and whose place says its kind: `README.md` is `readme`; `CLAUDE.md`, `AGENTS.md` and a file in `docs/agents/` are `agent`; a file in `adr/` (such as `docs/adr/`) is `adr`; `GLOSSARY.md` is `glossary`; `SKILL.md`, and a file in a skill's directory `skills/<name>/` (such as its `references/`), is `skill`. No place says `product`: docfit does not guess it. Every other line already in `{const:CONFIG}`, and its comments, are kept as they are. Without a baseline yet, it writes `{const:BASELINE}` as `docfit ratchet` does on a repo without one: each document over its budget held at its size now, each pointer broken now held in its document, and each Markdown file registered under no kind held to rehome at its size now. With a baseline, it leaves it as it is: once a repo has adopted docfit, its baseline only tightens; but on one that holds no local tracker refs yet, it holds each file's refs at their count now (`docfit check --help`, Local tracker refs), and likewise each document's catalog strings, its copied runs, or its measurements, on one that holds no document's count of them yet (Restatements and Measurements there). Each file is written whole, through a file beside it renamed over it, and only when it changes.
+    /// It reads what `docfit check` reads; without a `{const:CONFIG}` it starts one. First it ignores Markdown that is code or a test's data: for each Markdown file git tracks that no glob ignores or registers, with one of {const:SOURCE} as a directory in its path, it adds the first such directory, as `<path>/**` (`crates/cli/src/**`), to `ignore`, unless an entry registers a file under it; the list is written again on one line where it was, or, without one, before the first table. Then it adds a line `"<path>" = "<kind>"` to the `[documents]` table for each Markdown file git tracks that no glob matches and whose place says its kind: `README.md` is `readme`; `CLAUDE.md`, `AGENTS.md` and a file in `docs/agents/` are `agent`; a file in `adr/` (such as `docs/adr/`) is `adr`; `GLOSSARY.md` is `glossary`; `SKILL.md`, and a file in a skill's directory `skills/<name>/` (such as its `references/`), is `skill`. No place says `product`: docfit does not guess it. Every other line already in `{const:CONFIG}`, and its comments, are kept as they are. Without a baseline yet, it writes `{const:BASELINE}` as `docfit ratchet` does on a repo without one: each document over its budget held at its size now, each pointer broken now held in its document, and each Markdown file registered under no kind held to rehome at its size now. With a baseline, it leaves it as it is: once a repo has adopted docfit, its baseline only tightens; but on one that holds no local tracker refs yet, it holds each file's refs at their count now (`docfit check --help`, Local tracker refs), and likewise each document's catalog strings, its copied runs, or its measurements, on one that holds no document's count of them yet (Restatements and Measurements there). Each file is written whole, through a file beside it renamed over it, and only when it changes. With `--dry-run` it writes neither file, and answers as the run without it would: `changed` is whether that run would write, `next` what to do after it.
     ///
     /// ## What it answers
     ///
@@ -210,6 +210,8 @@ enum Cmd {
     /// - On a repo that has a baseline, a Markdown file added since and registered under no kind is not held to rehome: `docfit check` is red on it until it is registered.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Init {
+        #[command(flatten)]
+        dry_run: DryRun,
         /// The repository to adopt docfit on (default: the one containing the current directory).
         #[arg(long, verbatim_doc_comment)]
         repo: Option<PathBuf>,
@@ -222,7 +224,7 @@ enum Cmd {
     ///
     /// ## What it reads and writes
     ///
-    /// It reads what `docfit check` reads, and writes `{const:BASELINE}` (whole, through a file beside it renamed over it) when the baseline moves. With no baseline yet, it holds each document over its budget, in each measure it is over, at its size now, and each Markdown file registered under no kind to rehome, at its size in bytes now. With one, a file held to rehome is held at the smaller of what is held and its size now, and leaves it once it is gone or registered under a kind; a file registered under no kind it does not hold is never added; each measure held moves to the smaller of what is held and the size now; a measure it does not hold stays unheld, so a document that grows over its budget is never added; a measure back within budget leaves it. Broken pointers likewise: with no baseline yet, each pointer broken now is held in its document; with one, a held pointer leaves once it is fixed (or its document goes), and a pointer broken since is never added. Local tracker refs likewise, by each file's count (`docfit check --help`); with `--local-refs`, once, each file's count is held at its count now by the rule, up or down (`docfit help {const:DROP}`). Restatements likewise, by each document's count of catalog strings and of copied runs.
+    /// It reads what `docfit check` reads, and writes `{const:BASELINE}` (whole, through a file beside it renamed over it) when the baseline moves. With no baseline yet, it holds each document over its budget, in each measure it is over, at its size now, and each Markdown file registered under no kind to rehome, at its size in bytes now. With one, a file held to rehome is held at the smaller of what is held and its size now, and leaves it once it is gone or registered under a kind; a file registered under no kind it does not hold is never added; each measure held moves to the smaller of what is held and the size now; a measure it does not hold stays unheld, so a document that grows over its budget is never added; a measure back within budget leaves it. Broken pointers likewise: with no baseline yet, each pointer broken now is held in its document; with one, a held pointer leaves once it is fixed (or its document goes), and a pointer broken since is never added. Local tracker refs likewise, by each file's count (`docfit check --help`); with `--local-refs`, once, each file's count is held at its count now by the rule, up or down (`docfit help {const:DROP}`). Restatements likewise, by each document's count of catalog strings and of copied runs. With `--dry-run` it writes nothing, and answers as the run without it would: `changed` is whether that run would write, `next` what to do after it.
     ///
     /// ## What it answers
     ///
@@ -242,6 +244,8 @@ enum Cmd {
     /// - Deleting the baseline and running it again holds every document at its size now, every broken pointer, and every file registered under no kind to rehome: that is adopting docfit again, and shows in the diff.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Ratchet {
+        #[command(flatten)]
+        dry_run: DryRun,
         /// The repository to ratchet (default: the one containing the current directory).
         #[arg(long, verbatim_doc_comment)]
         repo: Option<PathBuf>,
@@ -500,8 +504,12 @@ pub(crate) fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> (String
     };
     match cli.command {
         Cmd::Check { repo } => check(repo).unwrap_or_else(refused),
-        Cmd::Init { repo } => init(repo).unwrap_or_else(refused),
-        Cmd::Ratchet { repo, local_refs } => ratchet(repo, local_refs).unwrap_or_else(refused),
+        Cmd::Init { dry_run, repo } => init(repo, dry_run).unwrap_or_else(refused),
+        Cmd::Ratchet {
+            dry_run,
+            repo,
+            local_refs,
+        } => ratchet(repo, local_refs, dry_run).unwrap_or_else(refused),
         Cmd::Where { file } => place(&file).unwrap_or_else(refused),
         Cmd::Next { all, repo } => next(repo, all.all).unwrap_or_else(refused),
         Cmd::Help { topic: None } => (help.index().expect("checked"), EXIT_OK),
@@ -562,7 +570,7 @@ fn check(repo: Option<PathBuf>) -> Result<(String, i32), Vec<Refusal>> {
     ))
 }
 
-fn init(repo: Option<PathBuf>) -> Result<(String, i32), Vec<Refusal>> {
+fn init(repo: Option<PathBuf>, dry_run: DryRun) -> Result<(String, i32), Vec<Refusal>> {
     let top = top(repo)?;
     let config = config(&top)?;
     let files = repo::tracked(&top)?;
@@ -573,14 +581,14 @@ fn init(repo: Option<PathBuf>) -> Result<(String, i32), Vec<Refusal>> {
     let held = baseline(&top)?;
     let adopted = held.is_none();
     let next = judged.adopted(held.as_ref());
-    let wrote_baseline = held.as_ref() != Some(&next);
-    if wrote_baseline {
-        write(&top.join(BASELINE), &(pretty(&json!(next)) + "\n"))?;
+    let mut writes = Vec::new();
+    if held.as_ref() != Some(&next) {
+        writes.push((BASELINE, pretty(&json!(next)) + "\n"));
     }
-    let wrote_config = config.as_deref() != Some(text.as_str());
-    if wrote_config {
-        write(&top.join(CONFIG), &text)?;
+    if config.as_deref() != Some(text.as_str()) {
+        writes.push((CONFIG, text));
     }
+    let changed = write_all(&top, &writes, dry_run)?;
     let rehome: Vec<Value> = judged
         .strays
         .iter()
@@ -588,7 +596,6 @@ fn init(repo: Option<PathBuf>) -> Result<(String, i32), Vec<Refusal>> {
         .map(|s| json!({ "file": s.file, "size": s.bytes, "kinds": s.fault["kinds"], "fix": s.fault["fix"] }))
         .collect();
     let faults = judged.faults(Some(&next), |_| None);
-    let changed = wrote_baseline || wrote_config;
     let then = match faults.first() {
         Some(first) => first["fix"].clone(),
         None if changed => json!(format!(
@@ -615,7 +622,11 @@ fn init(repo: Option<PathBuf>) -> Result<(String, i32), Vec<Refusal>> {
     ))
 }
 
-fn ratchet(repo: Option<PathBuf>, local_refs: bool) -> Result<(String, i32), Vec<Refusal>> {
+fn ratchet(
+    repo: Option<PathBuf>,
+    local_refs: bool,
+    dry_run: DryRun,
+) -> Result<(String, i32), Vec<Refusal>> {
     let top = top(repo)?;
     let had = written(&top)?;
     // `--local-refs`: the config without `local_issue_refs`, so the refs are
@@ -627,13 +638,14 @@ fn ratchet(repo: Option<PathBuf>, local_refs: bool) -> Result<(String, i32), Vec
     // `--local-refs` holds each file's refs as on a repo without a baseline.
     let refs_held = held.as_ref().filter(|_| !local_refs);
     let next = judged.ratcheted(held.as_ref(), refs_held);
+    let mut writes = Vec::new();
     if local_refs {
-        write(&top.join(CONFIG), &text)?;
+        writes.push((CONFIG, text));
     }
-    let changed = held.as_ref() != Some(&next);
-    if changed {
-        write(&top.join(BASELINE), &(pretty(&json!(next)) + "\n"))?;
+    if held.as_ref() != Some(&next) {
+        writes.push((BASELINE, pretty(&json!(next)) + "\n"));
     }
+    let changed = write_all(&top, &writes, dry_run)?;
     let then = if local_refs {
         format!("commit {CONFIG} and {BASELINE}, then `docfit check`")
     } else if changed {
@@ -642,9 +654,20 @@ fn ratchet(repo: Option<PathBuf>, local_refs: bool) -> Result<(String, i32), Vec
         "nothing to ratchet: run `docfit check`".to_string()
     };
     Ok((
-        pretty(&json!({ "changed": changed || local_refs, "baseline": next, "next": then })),
+        pretty(&json!({ "changed": changed, "baseline": next, "next": then })),
         EXIT_OK,
     ))
+}
+
+/// Writes each file (its path from `top`, its text) in order, or none on a
+/// dry run; either way, whether there is any to write.
+fn write_all(top: &Path, writes: &[(&str, String)], dry_run: DryRun) -> Result<bool, Vec<Refusal>> {
+    if !dry_run.dry_run {
+        for (file, text) in writes {
+            write(&top.join(file), text)?;
+        }
+    }
+    Ok(!writes.is_empty())
 }
 
 /// `text`, a `docfit.toml`, without its `local_issue_refs`: refused when it

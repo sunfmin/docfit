@@ -1206,3 +1206,24 @@ fn ratchet_drops_a_held_pointer_once_git_ignores_it() {
         serde_json::json!({ "README.md": { "pointers": [".claude/gone.md"] } })
     );
 }
+
+#[test]
+fn a_dry_run_answers_what_the_write_would_and_writes_nothing() {
+    let toml = "local_issue_refs = [\"rollmind\"]\n[documents]\n";
+    for write in [&["init"][..], &["ratchet", "--local-refs"]] {
+        let dir = repo(&[
+            ("docfit.toml", toml),
+            ("README.md", "r\n"),
+            ("SPEC.md", "spec rollmind#1\n"),
+        ]);
+        let (code, dry) = docfit(dir.path(), &[write, &["--dry-run"]].concat());
+        assert_eq!((code, &dry["changed"]), (0, &true.into()), "{dry}");
+        let config = || std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap();
+        assert_eq!(config(), toml, "{write:?}");
+        assert!(!dir.path().join(".docfit").exists(), "{write:?}");
+
+        assert_eq!(docfit(dir.path(), write), (0, dry.clone()), "{write:?}");
+        assert_ne!(config(), toml, "{write:?}");
+        assert_eq!(baseline(dir.path()), dry["baseline"], "{write:?}");
+    }
+}
