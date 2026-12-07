@@ -1,0 +1,6 @@
+# docfit is a tool made by hand, before `agent-cli new`: no skeleton, no
+# capability (`agent-cli help alignment`). packaging/release.sh builds the
+# macOS universal binary alone (`agent-cli help release`).
+name = "docfit"
+with = []
+release = "macos"
