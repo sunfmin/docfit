@@ -28,6 +28,23 @@ pub(crate) enum Rule {
     Unlisted(Vec<String>),
 }
 
+impl Rule {
+    /// The names [`KEY`] lists, while `docfit.toml` still has it.
+    pub(crate) fn listed(&self) -> Option<&[String]> {
+        match self {
+            Rule::Listed(names) => Some(names),
+            Rule::Unlisted(_) => None,
+        }
+    }
+}
+
+impl Default for Rule {
+    /// The rule with nothing excepted: every name's `<name>#<digits>` a ref.
+    fn default() -> Self {
+        Rule::Unlisted(Vec::new())
+    }
+}
+
 /// The rule `table`, `docfit.toml` read, gives: by [`KEY`]'s names when it
 /// has one, else every name but [`NOT`]'s; a refusal for each of them that is
 /// not a list of names its grammar allows.
