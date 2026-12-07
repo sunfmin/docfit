@@ -4,7 +4,7 @@ Keeps a repo's documents each in its one home, within its budget: a CLI for AI c
 
 The manual is `docfit --help`, and it is the only copy.
 
-Build and check: `./gate.sh`.
+Build and check: `./gate.sh`. It checks the pure crate `crates/docfit-core` with Flux through `./verify.sh`, which needs `brew install sunfmin/tap/flux-toolchain`.
 
 Install: `brew install sunfmin/tap/docfit`.
 A release is cut by factorium (`[cut]` in factorium.toml runs `packaging/release.sh cut`).

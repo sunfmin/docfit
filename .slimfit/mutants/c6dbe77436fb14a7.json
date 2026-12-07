@@ -1,0 +1,16 @@
+{
+  "tree": "e8de562d53b2eb390b217e6e1355c62faa46105f+d1fba762150c532c",
+  "picker": "codex:01a24fc9-36aa-7481-87c0-dd508554018b:default",
+  "author": "claude-code:0205ab46-f9c6-56cb-8ac7-c16962e8233c:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/budget.rs:91:5: replace ratchet_counts with ()",
+        "why": "A ratchet test that checks only document sizes could pass even if the rewritten baseline silently drops every nonzero per-file count.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 24
+}

@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3468,
-      "test_lines": 3272,
-      "tests": 116,
+      "prod_lines": 3392,
+      "test_lines": 3273,
+      "tests": 115,
       "failures": 0,
       "test_seconds": 0.009,
-      "covered_lines": 2523,
+      "covered_lines": 2489,
       "uncovered_lines": 0
     }
   },
@@ -125,6 +125,12 @@
       "test": "docfit::refs::the_target_is_whichever_of_origin_head_and_origin_proving_head_forks_from_later",
       "hash": "50a8b16075a44069",
       "reason": "Its two forks (proving later, main later) are the two-target arms of start(); its other_test's fork has origin/HEAD alone, the only test of the one-target arm (src/repo.rs:216). Each fork is its own repo, so folding them saves no setup, and dropping either leaves an arm of start() unchecked."
+    },
+    {
+      "suite": "rust",
+      "test": "docfit::next::a_hot_file_counts_only_the_changes_after_the_commit_that_last_shrank_it",
+      "hash": "b826184f5bb2b1b8",
+      "reason": "None of its assertions maps to hot_in_docfit_toml_moves_the_line: it checks a commit that shrank the file restarting the count (since null, then none past 0.25, then 14 changed since the cut's hash, named in the summary); the other checks hot's window/share config and a bad share. Separate behaviours; merging would hide which failed."
     }
   ],
   "kept_files": [
@@ -164,7 +170,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 1,
-      "test_seconds": 13.709
+      "test_seconds": 13.259
     }
   }
 }

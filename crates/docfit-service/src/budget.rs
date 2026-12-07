@@ -89,7 +89,9 @@ pub(crate) fn ratchet_counts<'a>(
     next: &mut Baseline,
 ) {
     for (file, now) in counts {
-        let count = held.map_or(now, |h| self::held(h, file, slot).min(now));
+        let count = held.map_or(now, |h| {
+            docfit_core::tighten(self::held(h, file, slot), now)
+        });
         if count == 0 {
             continue;
         }
@@ -198,8 +200,8 @@ pub(crate) fn check(
                 .cloned(),
         );
         let limit = Size {
-            bytes: held.bytes.unwrap_or(0).max(doc.budget.bytes),
-            paragraph: held.paragraph.unwrap_or(0).max(doc.budget.paragraph),
+            bytes: docfit_core::limit(doc.budget.bytes, held.bytes.unwrap_or(0)),
+            paragraph: docfit_core::limit(doc.budget.paragraph, held.paragraph.unwrap_or(0)),
         };
         let (size, at) = (doc.size, doc.at);
         let grew = |budget: usize, limit: usize| {
@@ -265,7 +267,9 @@ pub(crate) fn ratchet(
     for stray in strays {
         let held = match baseline.map(|b| b.get(stray.file)) {
             None => Some(stray.bytes),
-            Some(Some(Held::Rehome(Rehome { rehome, .. }))) => Some(stray.bytes.min(*rehome)),
+            Some(Some(Held::Rehome(Rehome { rehome, .. }))) => {
+                Some(docfit_core::tighten(*rehome, stray.bytes))
+            }
             Some(_) => None,
         };
         if let Some(rehome) = held {
@@ -284,9 +288,9 @@ pub(crate) fn ratchet(
         let hold = |now: usize, held: Option<Option<usize>>, budget: usize| {
             let at = match held {
                 None => now,
-                Some(held) => held.map_or(0, |h| h.min(now)),
+                Some(held) => held.map_or(0, |h| docfit_core::tighten(h, now)),
             };
-            (at > budget).then_some(at)
+            docfit_core::kept(at, budget)
         };
         let broken = doc.broken.iter().map(|f| pointer(f).to_string());
         let pointers = match &held {

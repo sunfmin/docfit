@@ -39,10 +39,12 @@ pub enum Request {
     },
     Init {
         repo: Option<PathBuf>,
+        dry_run: bool,
     },
     Ratchet {
         repo: Option<PathBuf>,
         local_refs: bool,
+        dry_run: bool,
     },
     Next {
         repo: Option<PathBuf>,
@@ -68,8 +70,12 @@ pub struct Answer {
 pub fn handle(request: Request) -> Answer {
     let answered = match request {
         Request::Check { repo } => check(repo),
-        Request::Init { repo } => init(repo),
-        Request::Ratchet { repo, local_refs } => ratchet(repo, local_refs),
+        Request::Init { repo, dry_run } => init(repo, dry_run),
+        Request::Ratchet {
+            repo,
+            local_refs,
+            dry_run,
+        } => ratchet(repo, local_refs, dry_run),
         Request::Next {
             repo,
             all,
@@ -130,12 +136,12 @@ fn check(repo: Option<PathBuf>) -> Result<(String, u8), Vec<Refusal>> {
     let tighter = held
         .as_ref()
         .is_some_and(|h| &judged.ratcheted(Some(h), Some(h)) != h);
-    let off = match survey.config.refs {
-        refs::Rule::Listed(_) => format!(
+    let off = match survey.config.refs.listed() {
+        Some(_) => format!(
             "; {CONFIG} still has `{}`, from docfit 0.1.3: run `docfit ratchet --local-refs` once (`docfit check --help`, What trips you up)",
             refs::KEY
         ),
-        refs::Rule::Unlisted(_) => String::new(),
+        None => String::new(),
     };
     let (code, next) = match faults.first() {
         Some(first) => (EXIT_FAULTS, first["fix"].clone()),
@@ -164,7 +170,7 @@ fn check(repo: Option<PathBuf>) -> Result<(String, u8), Vec<Refusal>> {
     ))
 }
 
-fn init(repo: Option<PathBuf>) -> Result<(String, u8), Vec<Refusal>> {
+fn init(repo: Option<PathBuf>, dry_run: bool) -> Result<(String, u8), Vec<Refusal>> {
     let top = top(repo)?;
     let config = config(&top)?;
     let files = repo::tracked(&top)?;
@@ -175,14 +181,14 @@ fn init(repo: Option<PathBuf>) -> Result<(String, u8), Vec<Refusal>> {
     let held = baseline(&top)?;
     let adopted = held.is_none();
     let next = judged.adopted(held.as_ref());
-    let wrote_baseline = held.as_ref() != Some(&next);
-    if wrote_baseline {
-        write(&top.join(BASELINE), &(pretty(&json!(next)) + "\n"))?;
+    let mut writes = Vec::new();
+    if held.as_ref() != Some(&next) {
+        writes.push((BASELINE, pretty(&json!(next)) + "\n"));
     }
-    let wrote_config = config.as_deref() != Some(text.as_str());
-    if wrote_config {
-        write(&top.join(CONFIG), &text)?;
+    if config.as_deref() != Some(text.as_str()) {
+        writes.push((CONFIG, text));
     }
+    let changed = write_all(&top, &writes, dry_run)?;
     let rehome: Vec<Value> = judged
         .strays
         .iter()
@@ -190,7 +196,6 @@ fn init(repo: Option<PathBuf>) -> Result<(String, u8), Vec<Refusal>> {
         .map(|s| json!({ "file": s.file, "size": s.bytes, "kinds": s.fault["kinds"], "fix": s.fault["fix"] }))
         .collect();
     let faults = judged.faults(Some(&next), |_| None);
-    let changed = wrote_baseline || wrote_config;
     let then = match faults.first() {
         Some(first) => first["fix"].clone(),
         None if changed => json!(format!(
@@ -217,7 +222,11 @@ fn init(repo: Option<PathBuf>) -> Result<(String, u8), Vec<Refusal>> {
     ))
 }
 
-fn ratchet(repo: Option<PathBuf>, local_refs: bool) -> Result<(String, u8), Vec<Refusal>> {
+fn ratchet(
+    repo: Option<PathBuf>,
+    local_refs: bool,
+    dry_run: bool,
+) -> Result<(String, u8), Vec<Refusal>> {
     let top = top(repo)?;
     let had = written(&top)?;
     // `--local-refs`: the config without `local_issue_refs`, so the refs are
@@ -229,13 +238,14 @@ fn ratchet(repo: Option<PathBuf>, local_refs: bool) -> Result<(String, u8), Vec<
     // `--local-refs` holds each file's refs as on a repo without a baseline.
     let refs_held = held.as_ref().filter(|_| !local_refs);
     let next = judged.ratcheted(held.as_ref(), refs_held);
+    let mut writes = Vec::new();
     if local_refs {
-        write(&top.join(CONFIG), &text)?;
+        writes.push((CONFIG, text));
     }
-    let changed = held.as_ref() != Some(&next);
-    if changed {
-        write(&top.join(BASELINE), &(pretty(&json!(next)) + "\n"))?;
+    if held.as_ref() != Some(&next) {
+        writes.push((BASELINE, pretty(&json!(next)) + "\n"));
     }
+    let changed = write_all(&top, &writes, dry_run)?;
     let then = if local_refs {
         format!("commit {CONFIG} and {BASELINE}, then `docfit check`")
     } else if changed {
@@ -244,9 +254,20 @@ fn ratchet(repo: Option<PathBuf>, local_refs: bool) -> Result<(String, u8), Vec<
         "nothing to ratchet: run `docfit check`".to_string()
     };
     Ok((
-        pretty(&json!({ "changed": changed || local_refs, "baseline": next, "next": then })),
+        pretty(&json!({ "changed": changed, "baseline": next, "next": then })),
         EXIT_OK,
     ))
+}
+
+/// Writes each file (its path from `top`, its text) in order, or none on a
+/// dry run; either way, whether there is any to write.
+fn write_all(top: &Path, writes: &[(&str, String)], dry_run: bool) -> Result<bool, Vec<Refusal>> {
+    if !dry_run {
+        for (file, text) in writes {
+            write(&top.join(file), text)?;
+        }
+    }
+    Ok(!writes.is_empty())
 }
 
 /// `text`, a `docfit.toml`, without its `local_issue_refs`: refused when it

@@ -5,11 +5,19 @@ edition = "2024"
 publish = false
 
 [workspace]
-members = ["crates/docfit-service"]
-# Plain cargo commands (the gate's clippy, slimfit's tests) cover every crate.
-default-members = [".", "crates/docfit-service"]
+resolver = "3"
+members = [".", "crates/docfit-core", "crates/docfit-service"]
+# Plain cargo commands (slimfit's tests) cover every crate.
+default-members = [".", "crates/docfit-core", "crates/docfit-service"]
 
+# Flux, at the revision ./verify.sh's Flux, Homebrew's
+# sunfmin/tap/flux-toolchain, was built from: `brew info
+# sunfmin/tap/flux-toolchain` names it. Its attributes and refinements of
+# the standard library are all empty under a plain `cargo build`.
 [workspace.dependencies]
+flux-alloc = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
+flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
+flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
 agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "07e5001ce03e9caab3d3b97dfba0f4b4d354de80" }
 clap = { version = "4.6.8", features = ["derive"] }
 serde = { version = "1.0.229", features = ["derive"] }

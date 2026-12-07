@@ -1,0 +1,20 @@
+[package]
+name = "docfit-core"
+description = "What docfit decides of a measure the baseline holds: its limit, and how the ratchet moves it"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+flux-alloc.workspace = true
+flux-core.workspace = true
+flux-rs.workspace = true
+
+# `cargo flux` (through ../../verify.sh) checks every function of this crate,
+# and ../../gate.sh fails unless none is trusted or ignored.
+[package.metadata.flux]
+enabled = true
+check-overflow = "strict"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(flux)'] }

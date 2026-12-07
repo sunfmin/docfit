@@ -163,9 +163,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "docfit-core"
+version = "0.1.0"
+dependencies = [
+ "flux-alloc",
+ "flux-core",
+ "flux-rs",
+]
+
+[[package]]
 name = "docfit-service"
 version = "0.1.0"
 dependencies = [
+ "docfit-core",
  "globset",
  "serde",
  "serde_json",
@@ -223,6 +233,14 @@ dependencies = [
 
 [[package]]
 name = "flux-core"
+version = "0.1.0"
+source = "git+https://github.com/flux-rs/flux.git?rev=6f28665babc3ee1b37868e40e410e635985060ba#6f28665babc3ee1b37868e40e410e635985060ba"
+dependencies = [
+ "flux-attrs",
+]
+
+[[package]]
+name = "flux-rs"
 version = "0.1.0"
 source = "git+https://github.com/flux-rs/flux.git?rev=6f28665babc3ee1b37868e40e410e635985060ba#6f28665babc3ee1b37868e40e410e635985060ba"
 dependencies = [
