@@ -25,8 +25,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use survey::{Seen, Survey, baseline, config, must_read_then, tracked_text, write, written};
 
+/// The command finished and found nothing wrong.
 const EXIT_OK: u8 = 0;
+/// The command finished and found faults, each with its fix.
 const EXIT_FAULTS: u8 = 1;
+/// The command could not finish: a bad command line, or a repo it cannot read.
 const EXIT_ERROR: u8 = 2;
 
 /// A command, as the command line gives it.

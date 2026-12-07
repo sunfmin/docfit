@@ -18,6 +18,27 @@ mod version;
 
 agent_help::binary!("docfit");
 
+/// Keeps a repo's documents each in its one home, within its budget.
+///
+/// A CLI for AI coding agents, beside slimfit (code size and tests) and truefit (ties to the real system). Run `docfit <command> --help` before a command's first run.
+///
+/// A repo declares its documents in `docfit.toml`, at its top: each Markdown file git tracks, unless it ignores it (see `docfit check --help`), is registered by a glob under one kind, and a kind says who reads the file and what it holds, nothing else. The kinds are fixed in docfit:
+///
+/// {const:KINDS}
+///
+/// Promises live in ADRs: there is no spec kind.
+///
+/// ## Budgets
+///
+/// Each document has a budget: its size in bytes, and its longest paragraph in characters. A paragraph is a run of non-blank lines outside fenced code, its lines joined on a space; a list item and a table row are each one, and a heading is none. A budget on paragraphs catches the one that grows without end, and leaves prose as it is written: split a paragraph over its budget, or move part of it to its home. The table above gives each kind's default; a `docfit.toml` entry may set its own (see `docfit check --help`). `docfit check` is red on a document over its budget, unless the baseline, `{const:BASELINE}`, holds it at more: then it is red only once it grows past what the baseline holds. `docfit ratchet` moves the baseline down to the documents' sizes now, and never up. A Markdown file no kind fits (there is no spec kind) may be held **to rehome**: `docfit check` is green on it while it does not grow, and red once it does; `docfit ratchet` only shrinks what it is held at, and drops it once the file is gone or registered under a kind. A pointer broken when a repo adopts docfit is held too, by its document and the pointer: `docfit check` is green on it, and red on a pointer broken since; `docfit ratchet` drops it once it is fixed, and never adds one. So a repo adopting docfit with a document far over its budget, a broken pointer, or a file no kind fits, runs `docfit init` (or, with its `docfit.toml` written, `docfit ratchet`) once and is green that day, and every change after can only shrink it.
+///
+/// ## Pointers
+///
+/// What a document points at stays true: each repo path it names in backticks or links to, and each ADR it names by number (`ADR 0007` is a file `{const:ADRS}0007-*`), must be a path git tracks, or a directory holding one, or a path git ignores. `docfit check` is red on one that is not, naming the document, the line and what is missing. A pointer that breaks shows at once; a copy that goes stale shows nowhere, so point rather than copy: `docfit check` is red on a new copy of a catalog's string or of another file's lines (`docfit check --help`, Restatements).
+///
+/// ## Output
+///
+/// Every command prints one JSON object on stdout with a `next` field: what to do next. A command that finds faults exits {const:EXIT_FAULTS}; each fault carries its `fix`. Nothing wrong exits {const:EXIT_OK}. A command that cannot finish exits {const:EXIT_ERROR} with `{"error": [{"fault": "...", "fix": "..."}, ...]}`: every fault it found, each with the command or edit that fixes it. Do every fix, then run the command again.
 #[derive(Parser)]
 #[command(
     name = "docfit",
