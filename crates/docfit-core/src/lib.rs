@@ -1,11 +1,15 @@
-//! What docfit decides of a measure the baseline (`.docfit/baseline.json`)
-//! holds: the most it may be, and where the ratchet moves the hold, which
-//! only tightens. Pure: no I/O; Flux checks every function, none trusted or
-//! ignored.
+//! What docfit decides with no I/O: each command as data (`Request`, and
+//! its `Answer`), and of a measure the baseline (`.docfit/baseline.json`)
+//! holds, the most it may be and where the ratchet moves the hold, which
+//! only tightens. Flux checks every function, none trusted or ignored.
 
 // Flux's refinements of the standard library. Both are empty outside Flux.
 extern crate flux_alloc;
 extern crate flux_core;
+
+mod command;
+
+pub use command::{Answer, Request};
 
 /// The most a measure may be: its `budget`, or what the baseline holds it
 /// at (`held`, 0 for none) when that is more.

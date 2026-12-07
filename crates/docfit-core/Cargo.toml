@@ -1,6 +1,6 @@
 [package]
 name = "docfit-core"
-description = "What docfit decides of a measure the baseline holds: its limit, and how the ratchet moves it"
+description = "What docfit decides with no I/O: each command as data, and a held measure's limit and how the ratchet moves it"
 version = "0.1.0"
 edition = "2024"
 publish = false
@@ -9,6 +9,10 @@ publish = false
 flux-alloc.workspace = true
 flux-core.workspace = true
 flux-rs.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
 
 # `cargo flux` (through ../../verify.sh) checks every function of this crate,
 # and ../../gate.sh fails unless none is trusted or ignored.
