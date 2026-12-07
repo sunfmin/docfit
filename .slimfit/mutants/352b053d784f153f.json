@@ -1,0 +1,12 @@
+{
+  "tree": "87c90b5471e2f024d3d0801964650c5ecd967cf8+d1fba762150c532c",
+  "picker": "codex:01a24fbe-66e2-7272-af11-e2e57710aca2:default",
+  "author": "claude-code:f5ace683-0211-5b69-9b25-1750d9b78d4e:opus",
+  "none": "The merged test preserves all four assertions on the rehome steps and help output, and the baseline edit preserves the hot-file test.",
+  "removed_tests": {
+    "rust": [
+      "tests/next.rs:184: the_steps_are_the_text_help_rehome_prints_and_put_the_map_in_the_commit"
+    ]
+  },
+  "added_lines": 0
+}
