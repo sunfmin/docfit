@@ -1,0 +1,40 @@
+{
+  "tree": "217e01b23fbd0e76cea519c411ed283dbc287754+d1fba762150c532c",
+  "picker": "codex:01a24ff4-9915-7cd0-80d6-e86330e0230f:default",
+  "author": "claude-code:00661c1c-3bfa-5e07-916c-41182df84715:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/lib.rs:492:19: replace match guard !e.use_stderr() with true in answer",
+        "why": "Invalid arguments still exit with code 2, so a test that checks only the status could miss the loss of the JSON refusal on stdout.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/lib.rs:527:5: replace steps -> String with String::new()",
+        "why": "A test can verify task selection and evidence without checking that next carries over the corresponding manual instructions.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/docfit-service/src/lib.rs:382:5: replace quoted -> String with String::new()",
+        "why": "The help pages can still render while losing the interpolated lists of ignored patterns, unmeasured kinds, or units.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/docfit-service/src/survey.rs:60:19: replace match guard e.kind() == std::io::ErrorKind::NotFound with true in baseline",
+        "why": "Fixtures with a valid or absent baseline would miss a read failure being treated as an absent baseline.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/docfit-service/src/repo.rs:162:5: replace at_last_change -> Option<(String, String, Sizes)> with None",
+        "why": "A fixture without a committed baseline alongside the config already takes the fallback path and would miss the loss of the historical must-read comparison.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 3391
+}
