@@ -1,0 +1,7 @@
+{
+  "tree": "7879312a61283b4158b844b742f586f3d325767e+d1fba762150c532c",
+  "picker": "codex:01a25085-6d32-71b2-b3b0-9a0b09c86e11:default",
+  "author": "claude-code:36da02b4-a1e0-5f5d-b46e-4fda533e12ea:opus",
+  "none": "The change moves command types and adds JSON derives without changing command decisions, and the listing contains no runnable candidates.",
+  "added_lines": 36
+}
