@@ -303,10 +303,13 @@ fn owed<'a>(files: Vec<(&'a str, &'a Vec<Ref>, usize)>) -> Debt<'a> {
     }
 }
 
-/// Whether `baseline` holds any file's refs: a repo whose baseline holds none
-/// has not adopted the check yet.
-pub(crate) fn adopted(baseline: &Baseline) -> bool {
-    baseline.values().any(|h| count(h) > 0)
+/// `next` holding each file's refs at its count now, when it holds no file's
+/// refs yet: `docfit init`'s adoption, which leaves refs already adopted as
+/// they are.
+pub(crate) fn adopt(found: &Found, next: &mut Baseline) {
+    if !next.values().any(|h| count(h) > 0) {
+        ratchet(found, None, next);
+    }
 }
 
 // The tests' inputs are the detector's test data, its refs in string literals, which it reads as none.

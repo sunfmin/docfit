@@ -215,10 +215,7 @@ impl Judged<'_> {
             Some(held) => held.clone(),
             None => budget::ratchet(&self.docs, &self.strays, None),
         };
-        // A baseline holding no refs has not adopted the check: hold them now.
-        if !refs::adopted(&next) {
-            refs::ratchet(counted.refs, None, &mut next);
-        }
+        refs::adopt(counted.refs, &mut next);
         restates::adopt(&counted.restated, &mut next);
         measurements::adopt(&counted.measured, &mut next);
         next
