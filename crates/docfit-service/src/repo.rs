@@ -1,9 +1,9 @@
 //! The repo, read through git's own CLI: the only place that builds its
 //! command lines.
 
-use crate::cli::refusal;
 use crate::documents::Refusal;
 use crate::hot::Commit;
+use crate::refusal;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};

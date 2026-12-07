@@ -157,12 +157,9 @@ version = "0.1.0"
 dependencies = [
  "agent-help",
  "clap",
- "docfit-core",
- "globset",
- "serde",
+ "docfit-service",
  "serde_json",
  "tempfile",
- "toml",
 ]
 
 [[package]]
@@ -172,6 +169,17 @@ dependencies = [
  "flux-alloc",
  "flux-core",
  "flux-rs",
+]
+
+[[package]]
+name = "docfit-service"
+version = "0.1.0"
+dependencies = [
+ "docfit-core",
+ "globset",
+ "serde",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]

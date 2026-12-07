@@ -13,13 +13,13 @@
 //! only ask for its faults, its ratchet and its debt.
 
 use crate::budget::{self, BASELINE, Baseline, Measured, Size, Stray};
-use crate::cli::refusal;
 use crate::documents::{self, Answer, CATALOGS, CONFIG, Config, Document, Refusal, TABLE};
 use crate::kind::Kind;
 use crate::measurements;
 use crate::paragraph::{self, Adr, Home, Known};
 use crate::pointers::{self, Tree};
 use crate::refs::{self, Found};
+use crate::refusal;
 use crate::repo;
 use crate::restates::{self, Index, Restates, Text};
 use serde_json::{Value, json};
