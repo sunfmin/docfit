@@ -1,10 +1,11 @@
 # How factorium gates this repo (factorium SPEC.md §5).
 [gate]
 fast = "./gate.sh"
-# Measured 2026-12-08 under `factorium worker exclusive`, load 158 to 188: 46s
+# Measured 2026-12-08 under `factorium worker exclusive`, at a load average of
+# 158% to 188% of the 18 cores (factorium's `load`; 28 to 34 in `uptime`): 46s
 # with target/ and .slimfit/out empty, 14s warm. The 14 green landings before
-# took 29s to 107s, started at load 75 to 466: the limit is over twice the
-# slowest of them, not twice the one cold run (`agent-cli help gate`).
+# took 29s to 107s, started at 75% to 466%: the limit is over twice the slowest
+# of them, not twice the one cold run (`agent-cli help gate`).
 fast_limit = 300
 slow = "./gate.sh"
 slow_limit = 300
