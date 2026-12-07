@@ -67,6 +67,19 @@ fn a_baseline_with_debt_answers_one_task_per_file_paying_each_of_its_kinds() {
         accept.contains("docfit ratchet") && accept.contains("`SPEC.md`"),
         "{accept}"
     );
+    // The steps are the text `docfit help rehome` prints, one topic.
+    let steps = rehome["steps"].as_str().unwrap();
+    assert!(!steps.contains("## docfit help"), "one topic: {steps}");
+    let rehome_help = help(dir.path(), "rehome");
+    assert!(rehome_help.contains(steps), "{rehome_help}\n---\n{steps}");
+    assert!(
+        steps.contains("The commit that removes the content carries the map in its message"),
+        "the map in the commit: {steps}"
+    );
+    assert!(
+        steps.contains("never in a file of the repo"),
+        "never in a file: {steps}"
+    );
 
     let readme = &tasks[1];
     let kinds = ["over-budget", "local-refs", "restates", "measurement"];
@@ -178,18 +191,6 @@ fn help(dir: &std::path::Path, topic: &str) -> String {
         .output()
         .unwrap();
     String::from_utf8(out.stdout).unwrap()
-}
-
-#[test]
-fn the_steps_are_the_text_help_rehome_prints_and_put_the_map_in_the_commit() {
-    let dir = indebted();
-    let (_, answer) = docfit(dir.path(), &["next", "--all"]);
-    let steps = answer["tasks"][0]["steps"].as_str().unwrap();
-    assert!(!steps.contains("## docfit help"), "one topic: {steps}");
-    let help = help(dir.path(), "rehome");
-    assert!(help.contains(steps), "{help}\n---\n{steps}");
-    assert!(steps.contains("The commit that removes the content carries the map in its message"));
-    assert!(steps.contains("never in a file of the repo"));
 }
 
 #[test]
