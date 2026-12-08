@@ -68,6 +68,11 @@ fn help_is_the_manual() {
         init.contains("with one of `src`, `tests`, `test`, `fixtures`, `testdata`, `__fixtures__` as a directory"),
         "{init}"
     );
+    assert!(
+        init.contains("`regenerated = [\".docfit/baseline.json\"]`")
+            && init.contains("`\"docs/adr/*.md\" = \"adr\"`"),
+        "{init}"
+    );
 }
 
 #[test]

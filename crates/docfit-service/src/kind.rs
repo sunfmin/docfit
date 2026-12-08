@@ -107,16 +107,26 @@ impl Kind {
     /// `skills/<name>/`, skill; `adr/` adr. No place says `product`.
     pub(crate) fn conventional(path: &str) -> Option<Kind> {
         let (dir, file) = path.rsplit_once('/').unwrap_or(("", path));
-        let in_a_skill = || dir.split('/').rev().skip(1).any(|s| s == "skills");
         match file.to_ascii_lowercase().as_str() {
             "readme.md" => Some(Kind::Readme),
             "claude.md" | "agents.md" => Some(Kind::Agent),
             "glossary.md" => Some(Kind::Glossary),
             "skill.md" => Some(Kind::Skill),
-            _ if in_a_skill() => Some(Kind::Skill),
-            _ if dir.ends_with("docs/agents") => Some(Kind::Agent),
-            _ if dir.ends_with("adr") => Some(Kind::Adr),
-            _ => None,
+            _ => Kind::of_directory(dir),
+        }
+    }
+
+    /// The kind the directory `dir` says of each file in it whose name says
+    /// none, if it says one.
+    pub(crate) fn of_directory(dir: &str) -> Option<Kind> {
+        if dir.split('/').rev().skip(1).any(|s| s == "skills") {
+            Some(Kind::Skill)
+        } else if dir.ends_with("docs/agents") {
+            Some(Kind::Agent)
+        } else if dir.ends_with("adr") {
+            Some(Kind::Adr)
+        } else {
+            None
         }
     }
 

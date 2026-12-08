@@ -362,9 +362,10 @@ pub(crate) struct Adopted {
 /// `config` (`None`: the repo has no `docfit.toml` yet) with a glob added to
 /// `ignore` for each directory of [`SOURCE`] holding Markdown of `files` that
 /// is neither ignored nor registered, unless an entry registers a file under
-/// it; then a line added for each file that is not registered and whose place
-/// says its kind. Every other line already there is kept as it is, so on a
-/// config that registers them all it answers `config` itself.
+/// it; then each file that is not registered and whose place says its kind
+/// registered, by the line [`glob_of`] gives it. Every other line already
+/// there is kept as it is, so on a config that registers them all it answers
+/// `config` itself.
 pub(crate) fn adopt(config: Option<&str>, files: &[String]) -> Result<Adopted, Vec<Refusal>> {
     let mut text = config.unwrap_or(STARTED).to_string();
     if text
@@ -377,18 +378,50 @@ pub(crate) fn adopt(config: Option<&str>, files: &[String]) -> Result<Adopted, V
     if !ignored.is_empty() {
         text = edit::ignore_more(&text, ignored.keys())?;
     }
-    let added: BTreeMap<String, Kind> = self::config(&text)?
+    let config = self::config(&text)?;
+    let registered: BTreeMap<String, Kind> = config
         .unregistered(files)
         .filter_map(|f| Some((f.clone(), Kind::conventional(f)?)))
         .collect();
-    if !added.is_empty() {
-        text = edit::register_more(&text, &added)?;
+    if !registered.is_empty() {
+        let lines = registered
+            .iter()
+            .map(|(f, kind)| (glob_of(&config, files, f, *kind), *kind))
+            .collect();
+        text = edit::register_more(&text, &lines)?;
     }
     Ok(Adopted {
         text,
-        registered: added,
+        registered,
         ignored,
     })
+}
+
+/// The glob that registers `file` under `kind`: its directory's `*.md` when
+/// the directory says that kind, so a file added there later is registered
+/// too; its path when the directory does not, or when the glob would put a
+/// file of `files` under a second kind.
+fn glob_of(config: &Config, files: &[String], file: &str, kind: Kind) -> String {
+    let directory = || {
+        let (dir, _) = file.rsplit_once('/')?;
+        let glob = format!("{dir}/*.md");
+        let matches = matcher(&glob).ok()?;
+        let second_kind = |f: &String| {
+            if config.registers(f) {
+                let mut entries = config.entries.iter();
+                entries.any(|e| e.kind != kind && e.matcher.is_match(f))
+            } else {
+                Kind::conventional(f) != Some(kind)
+            }
+        };
+        let fits = Kind::of_directory(dir) == Some(kind)
+            && matches.is_match(file)
+            && !config
+                .markdown(files)
+                .any(|f| matches.is_match(f) && second_kind(f));
+        fits.then_some(glob)
+    };
+    directory().unwrap_or_else(|| file.to_string())
 }
 
 /// For each directory of [`SOURCE`] (the first in its path) holding Markdown

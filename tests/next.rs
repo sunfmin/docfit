@@ -548,15 +548,6 @@ fn only_documents_refs_are_a_task_all_in_one_and_a_code_files_are_held_by_check_
         "# Y\n\nAs proj#12 asked.\n",
     )
     .unwrap();
-    let config = std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap();
-    assert!(
-        config
-            .trim_end()
-            .ends_with("\"docs/adr/0001-x.md\" = \"adr\""),
-        "{config}"
-    );
-    let config = format!("{config}\"docs/adr/0002-y.md\" = \"adr\"\n");
-    std::fs::write(dir.path().join("docfit.toml"), config).unwrap();
     common::git(dir.path(), &["add", "-A"]);
     let (_, again) = docfit(dir.path(), &["next", "--all"]);
     assert_eq!(again["tasks"][0]["files"], task["files"], "{again}");
