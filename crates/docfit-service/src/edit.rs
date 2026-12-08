@@ -8,7 +8,7 @@ use crate::documents::{CONFIG, IGNORE, Refusal, TABLE};
 use crate::kind::Kind;
 use std::collections::BTreeMap;
 
-/// `text` with a line under `[documents]` for each of `added`, after its last.
+/// `text` with a line under `[documents]` for each glob of `added`, after its last.
 pub(crate) fn register_more(
     text: &str,
     added: &BTreeMap<String, Kind>,
@@ -33,7 +33,7 @@ pub(crate) fn register_more(
     }
     let new: Vec<String> = added
         .iter()
-        .map(|(file, kind)| format!("{} = \"{}\"", toml::Value::from(file.as_str()), kind.name()))
+        .map(|(glob, kind)| format!("{} = \"{}\"", toml::Value::from(glob.as_str()), kind.name()))
         .collect();
     lines.splice(end..end, new.iter().map(String::as_str));
     Ok(lines.join("\n") + "\n")

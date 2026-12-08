@@ -785,6 +785,54 @@ fn init_registers_each_file_by_its_place_and_holds_the_rest_to_rehome_green_that
 }
 
 #[test]
+fn init_registers_a_directory_whose_place_says_the_kind_by_a_glob_so_an_adr_added_later_is_green() {
+    let dir = repo(&[
+        ("README.md", "r\n"),
+        ("docs/adr/0001-one.md", "d\n"),
+        ("docs/agents/tracker.md", "t\n"),
+        ("skills/x/SKILL.md", "s\n"),
+        ("skills/x/references/a.md", "a\n"),
+    ]);
+    let (code, answer) = docfit(dir.path(), &["init"]);
+    assert_eq!(code, 0, "{answer}");
+    let toml = std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap();
+    assert!(
+        toml.ends_with(
+            "[documents]\n\"README.md\" = \"readme\"\n\"docs/adr/*.md\" = \"adr\"\n\"docs/agents/*.md\" = \"agent\"\n\"skills/x/*.md\" = \"skill\"\n\"skills/x/references/*.md\" = \"skill\"\n"
+        ),
+        "{toml}"
+    );
+
+    std::fs::write(dir.path().join("docs/adr/0002-two.md"), "e\n").unwrap();
+    git(dir.path(), &["add", "-A"]);
+    let (code, checked) = check(dir.path());
+    assert_eq!(code, 0, "{checked}");
+    assert_eq!(checked["documents"]["docs/adr/0002-two.md"], "adr");
+}
+
+#[test]
+fn init_registers_by_path_where_the_directorys_glob_would_give_a_file_two_kinds() {
+    let toml = "[documents]\n\"docs/agents/map.md\" = \"design-note\"\n";
+    let dir = repo(&[
+        ("docfit.toml", toml),
+        ("docs/adr/0001-one.md", "d\n"),
+        ("docs/adr/README.md", "r\n"),
+        ("docs/agents/map.md", "m\n"),
+        ("docs/agents/tracker.md", "t\n"),
+    ]);
+    let (code, answer) = docfit(dir.path(), &["init"]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap(),
+        format!(
+            "{toml}\"docs/adr/0001-one.md\" = \"adr\"\n\"docs/adr/README.md\" = \"readme\"\n\"docs/agents/tracker.md\" = \"agent\"\n"
+        )
+    );
+    let (code, checked) = check(dir.path());
+    assert_eq!(code, 0, "{checked}");
+}
+
+#[test]
 fn init_keeps_what_is_registered_and_adds_only_what_is_not() {
     let toml = "# ours\n[documents]\n\"README.md\" = { kind = \"readme\", bytes = 100 }\n\n[other]\nx = 1\n";
     let big = "yy\n\n".repeat(750);
