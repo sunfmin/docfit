@@ -4,11 +4,11 @@ fast = "./gate.sh"
 # Measured 2026-12-08 under `factorium worker exclusive`, at a load average of
 # 158% to 188% of the 18 cores (factorium's `load`; 28 to 34 in `uptime`): 46s
 # with target/ and .slimfit/out empty, 14s warm. The 14 green landings before
-# took 29s to 107s, started at 75% to 466%: the limit is over twice the slowest
-# of them, not twice the one cold run (`agent-cli help gate`).
-fast_limit = 300
+# took 29s to 107s, started at 75% to 466%. Twice any of these is under the
+# floor `agent-cli help gate` gives, so the limit is the floor.
+fast_limit = 600
 slow = "./gate.sh"
-slow_limit = 300
+slow_limit = 600
 regenerated = [".slimfit/baseline.json", ".docfit/baseline.json"]
 
 [cut]
@@ -18,6 +18,6 @@ formula = "sunfmin/tap/docfit"
 limit = 2700
 
 [idle]
-tasks = "slimfit --version && truefit --version && docfit --version && agent-cli --version && slimfit next --all --sample 5 && truefit next --all && docfit next --all && agent-cli next --all"
+tasks = "slimfit --version && truefit --version && docfit --version && agent-cli --version && slimfit next --all && truefit next --all && docfit next --all && agent-cli next --all"
 every = 86400
 limit = 1800

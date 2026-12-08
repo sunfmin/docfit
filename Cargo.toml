@@ -18,7 +18,7 @@ default-members = [".", "crates/docfit-core", "crates/docfit-service"]
 flux-alloc = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
 flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
 flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
-agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "f294f898c3df261c38b3cacc54b67893a55a3513" }
+agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "03db2630fc3182733ac5609e756af6e24b4cbf31" }
 clap = { version = "4.6.8", features = ["derive"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
