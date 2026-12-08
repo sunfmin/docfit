@@ -143,6 +143,12 @@
       "test": "docfit::check::init_keeps_what_is_registered_and_adds_only_what_is_not",
       "hash": "47b2080d1da61bb3",
       "reason": "it checks an entry with a bytes budget and a comment kept as written, the new line put before the blank line that ends the table, and a 3000-byte CLAUDE.md held in the baseline; the by-path and glob test's config has no blank line before its next table, so one docfit.toml cannot hold both, and it asserts no hold"
+    },
+    {
+      "suite": "rust",
+      "test": "docfit::measurements::an_agent_doc_and_a_skill_are_checked_and_where_finds_the_same",
+      "hash": "2fcc1ef0911680cb",
+      "reason": "it checks that measurements are red in an agent doc and a skill, not in a glossary, and that where lists them as evidence; where_lists_what_check_counts asserts only a readme's strings and copies on a catalog fixture: no assertion maps, and merging would put two kinds of count in one test and hide which failed"
     }
   ],
   "kept_files": [
