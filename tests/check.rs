@@ -811,43 +811,58 @@ fn init_registers_a_directory_whose_place_says_the_kind_by_a_glob_so_an_adr_adde
 }
 
 #[test]
-fn init_registers_by_path_where_the_directorys_glob_would_give_a_file_two_kinds() {
-    let toml = "[documents]\n\"docs/agents/map.md\" = \"design-note\"\n";
+fn init_adds_after_the_last_entry_a_directorys_glob_or_a_path_where_the_glob_would_give_a_file_two_kinds()
+ {
+    let entries = "[documents]\n\"docs/adr/0001-one.md\" = \"adr\"\n\"docs/agents/map.md\" = \"design-note\"\n";
+    let later = "[later]\nx = 1\n";
     let dir = repo(&[
-        ("docfit.toml", toml),
-        ("docs/adr/0001-one.md", "d\n"),
-        ("docs/adr/README.md", "r\n"),
-        ("docs/agents/map.md", "m\n"),
-        ("docs/agents/tracker.md", "t\n"),
-    ]);
-    let (code, answer) = docfit(dir.path(), &["init"]);
-    assert_eq!(code, 0, "{answer}");
-    assert_eq!(
-        std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap(),
-        format!(
-            "{toml}\"docs/adr/0001-one.md\" = \"adr\"\n\"docs/adr/README.md\" = \"readme\"\n\"docs/agents/tracker.md\" = \"agent\"\n"
-        )
-    );
-    let (code, checked) = check(dir.path());
-    assert_eq!(code, 0, "{checked}");
-}
-
-#[test]
-fn init_adds_the_glob_beside_adrs_listed_by_path_and_a_skill_alone_by_its_path() {
-    let toml = "[documents]\n\"docs/adr/0001-one.md\" = \"adr\"\n";
-    let dir = repo(&[
-        ("docfit.toml", toml),
+        ("docfit.toml", &format!("{entries}{later}")),
+        ("AGENTS.md", "a\n"),
         ("docs/adr/0001-one.md", "d\n"),
         ("docs/adr/0002-two.md", "e\n"),
+        ("docs/agents/map.md", "m\n"),
+        ("docs/agents/tracker.md", "t\n"),
+        ("old/adr/0003-three.md", "f\n"),
+        ("old/adr/README.md", "r\n"),
         ("tool/SKILL.md", "s\n"),
     ]);
     let (code, answer) = docfit(dir.path(), &["init"]);
     assert_eq!(code, 0, "{answer}");
+    let written = std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap();
+    let mut added = String::new();
+    for (line, why) in [
+        ("\"AGENTS.md\" = \"agent\"\n", "its name says its kind"),
+        (
+            "\"docs/adr/*.md\" = \"adr\"\n",
+            "the glob, beside an ADR listed by its path",
+        ),
+        (
+            "\"docs/agents/tracker.md\" = \"agent\"\n",
+            "by path: an entry gives a file beside it another kind",
+        ),
+        (
+            "\"old/adr/0003-three.md\" = \"adr\"\n",
+            "by path: the name of a file beside it says another kind",
+        ),
+        (
+            "\"old/adr/README.md\" = \"readme\"\n",
+            "by path: its directory says another kind",
+        ),
+        (
+            "\"tool/SKILL.md\" = \"skill\"\n",
+            "by path: its directory says no kind",
+        ),
+    ] {
+        assert!(written.contains(line), "{why}: {line}{written}");
+        added += line;
+    }
     assert_eq!(
-        std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap(),
-        format!("{toml}\"docs/adr/*.md\" = \"adr\"\n\"tool/SKILL.md\" = \"skill\"\n")
+        written,
+        format!("{entries}{added}{later}"),
+        "after the last entry, though a table follows with no blank line"
     );
-    assert_eq!(check(dir.path()).0, 0);
+    let (code, checked) = check(dir.path());
+    assert_eq!(code, 0, "{checked}");
 }
 
 #[test]
@@ -1221,22 +1236,6 @@ fn init_writes_ignore_before_a_first_table_on_the_first_line() {
     assert_eq!(
         std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap(),
         format!("ignore = [\"src/**\"]\n\n{README_ONLY}")
-    );
-}
-
-#[test]
-fn init_registers_after_the_last_entry_when_a_table_follows_with_no_blank_line() {
-    let toml = "[documents]\n\"README.md\" = \"readme\"\n[later]\nx = 1\n";
-    let dir = repo(&[
-        ("docfit.toml", toml),
-        ("README.md", "r\n"),
-        ("AGENTS.md", "a\n"),
-    ]);
-    let (code, answer) = docfit(dir.path(), &["init"]);
-    assert_eq!(code, 0, "{answer}");
-    assert_eq!(
-        std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap(),
-        "[documents]\n\"README.md\" = \"readme\"\n\"AGENTS.md\" = \"agent\"\n[later]\nx = 1\n"
     );
 }
 

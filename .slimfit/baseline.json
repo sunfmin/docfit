@@ -131,6 +131,18 @@
       "test": "docfit::next::a_hot_file_counts_only_the_changes_after_the_commit_that_last_shrank_it",
       "hash": "b826184f5bb2b1b8",
       "reason": "None of its assertions maps to hot_in_docfit_toml_moves_the_line: it checks a commit that shrank the file restarting the count (since null, then none past 0.25, then 14 changed since the cut's hash, named in the summary); the other checks hot's window/share config and a bad share. Separate behaviours; merging would hide which failed."
+    },
+    {
+      "suite": "rust",
+      "test": "docfit::check::init_registers_a_directory_whose_place_says_the_kind_by_a_glob_so_an_adr_added_later_is_green",
+      "hash": "791a316326d211e9",
+      "reason": "it starts with no docfit.toml, so init writes the whole file, and adds an ADR after init to check the glob registers it; its other_test starts from a docfit.toml whose entries keep init from writing a glob: the setups conflict, and neither assertion is in the other"
+    },
+    {
+      "suite": "rust",
+      "test": "docfit::check::init_keeps_what_is_registered_and_adds_only_what_is_not",
+      "hash": "47b2080d1da61bb3",
+      "reason": "it checks an entry with a bytes budget and a comment kept as written, the new line put before the blank line that ends the table, and a 3000-byte CLAUDE.md held in the baseline; the by-path and glob test's config has no blank line before its next table, so one docfit.toml cannot hold both, and it asserts no hold"
     }
   ],
   "kept_files": [
