@@ -833,6 +833,24 @@ fn init_registers_by_path_where_the_directorys_glob_would_give_a_file_two_kinds(
 }
 
 #[test]
+fn init_adds_the_glob_beside_adrs_listed_by_path_and_a_skill_alone_by_its_path() {
+    let toml = "[documents]\n\"docs/adr/0001-one.md\" = \"adr\"\n";
+    let dir = repo(&[
+        ("docfit.toml", toml),
+        ("docs/adr/0001-one.md", "d\n"),
+        ("docs/adr/0002-two.md", "e\n"),
+        ("tool/SKILL.md", "s\n"),
+    ]);
+    let (code, answer) = docfit(dir.path(), &["init"]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("docfit.toml")).unwrap(),
+        format!("{toml}\"docs/adr/*.md\" = \"adr\"\n\"tool/SKILL.md\" = \"skill\"\n")
+    );
+    assert_eq!(check(dir.path()).0, 0);
+}
+
+#[test]
 fn init_keeps_what_is_registered_and_adds_only_what_is_not() {
     let toml = "# ours\n[documents]\n\"README.md\" = { kind = \"readme\", bytes = 100 }\n\n[other]\nx = 1\n";
     let big = "yy\n\n".repeat(750);
