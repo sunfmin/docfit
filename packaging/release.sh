@@ -17,12 +17,15 @@
 #                             (RELEASE_WAIT_LIMIT seconds from the cut's start,
 #                             default 2400; RELEASE_POLL seconds between polls,
 #                             default 5 for the run to appear, 15 for it to
-#                             end; a gh poll that fails is tried again); then
+#                             end; a gh poll that fails is tried again). A run
+#                             GitHub never gave a runner is run again on the
+#                             same tag while the limit leaves time; any other
+#                             red run fails the cut. Then
 #                             fail unless the tap's formula says the version,
 #                             the archive it names downloads at its sha256, and
 #                             `signed` takes the binary in it. A cut that ends
-#                             early cancels the run it dispatched, if that has
-#                             not completed; however it ends, it then takes
+#                             early cancels the run it last dispatched, if that
+#                             has not completed; however it ends, it then takes
 #                             away the tag it pushed. Publishes nothing from
 #                             this host
 #   release.sh signed <file>  exit 0 if the file is universal and its signature
@@ -170,6 +173,59 @@ latest_run() {
         --jq "[.[] | select(.displayTitle == \"docfit $1\") | .databaseId] | max // empty"
 }
 
+# run_jobs <run>: the run's jobs, a line each: its id, its runner's id (0:
+# GitHub gave it none) and how many steps it ran. Nothing when they cannot be
+# read in 5 tries.
+run_jobs() {
+    for _ in 1 2 3 4 5; do
+        gh api "repos/$TAP/actions/runs/$1/jobs" \
+            --jq '.jobs[] | "\(.id) \(.runner_id // 0) \(.steps | length)"' && return
+        echo "release: the jobs of run $1 could not be read; trying again" >&2
+        sleep "${RELEASE_POLL:-5}"
+    done
+}
+
+# annotations <jobs>: what GitHub says of each job, a line each: the only
+# reason there is for a job that never ran, which has no log.
+annotations() {
+    echo "$1" | while read -r job _; do
+        [ -z "$job" ] || gh api "repos/$TAP/check-runs/$job/annotations" \
+            --jq '.[] | "release: " + .annotation_level + ": " + .message' </dev/null || true
+    done
+}
+
+# never_started <jobs>: exit 0 if there are jobs, and none of them had a
+# runner or ran a step.
+never_started() {
+    [ -n "$1" ] && ! echo "$1" | grep -qv ' 0 0$'
+}
+
+# in_time: the cut's limit is not up.
+in_time() {
+    [ $(($(date +%s) - started)) -lt "$limit" ]
+}
+
+# dispatch: runs the tap's release.yml on $tag, and answers (in $run) its run:
+# the newest, once that is not $before.
+dispatch() {
+    # Set before the call: one that fails here may still have started a run.
+    dispatched=yes ended='' run=''
+    gh workflow run release.yml -R "$TAP" -f repo=docfit -f "tag=$tag"
+    while :; do
+        found=$(latest_run "$tag") || {
+            echo "release: gh run list failed; trying again" >&2
+            found=
+        }
+        [ -n "$found" ] && [ "$found" != "$before" ] && run=$found && break
+        in_time || {
+            echo "release: no release.yml run of docfit $tag in $TAP after ${limit}s$lost" >&2
+            exit 1
+        }
+        sleep "${RELEASE_POLL:-5}"
+    done
+    echo "release: waiting for https://github.com/$TAP/actions/runs/$run"
+}
+
 # end_cut, on the cut's exit: a run it dispatched that has not completed is
 # cancelled first, so no run is left building a tag that is gone; then the
 # tag it pushed is taken away. The run that was newest before the dispatch is
@@ -227,8 +283,11 @@ esac
 check_tag "$2"
 tag=$2
 started=$(date +%s)
+# Room for the build, two runs GitHub gives no runner (it gives up after about
+# 900s) and a green one.
 limit=${RELEASE_WAIT_LIMIT:-2400}
-pushed='' dispatched='' ended='' run='' before=''
+# lost: names the runs never given a runner, for the reason of a cut that fails.
+pushed='' dispatched='' ended='' run='' before='' lost=''
 published=$(mktemp -d)
 trap end_cut EXIT
 
@@ -236,23 +295,7 @@ trap end_cut EXIT
 build "${tag#v}" "$DIST"
 before=$(latest_run "$tag")
 push_tag "$tag"
-# Set before the call: one that fails here may still have started a run.
-dispatched=yes
-gh workflow run release.yml -R "$TAP" -f repo=docfit -f "tag=$tag"
-
-while :; do
-    found=$(latest_run "$tag") || {
-        echo "release: gh run list failed; trying again" >&2
-        found=
-    }
-    [ -n "$found" ] && [ "$found" != "$before" ] && run=$found && break
-    [ $(($(date +%s) - started)) -lt "$limit" ] || {
-        echo "release: no release.yml run of docfit $tag in $TAP after ${limit}s" >&2
-        exit 1
-    }
-    sleep "${RELEASE_POLL:-5}"
-done
-echo "release: waiting for https://github.com/$TAP/actions/runs/$run"
+dispatch
 while :; do
     state=$(gh run view "$run" -R "$TAP" --json status,conclusion --jq '.status + " " + .conclusion') || {
         echo "release: gh run view $run failed; trying again" >&2
@@ -265,13 +308,27 @@ while :; do
         ;;
     completed*)
         ended=yes
-        echo "release: run $run of docfit $tag ended '$state'" >&2
+        jobs=$(run_jobs "$run")
+        annotations "$jobs" >&2
+        # One GitHub never started ends in failure: one cancelled in the queue
+        # was stopped by someone, and is not run again.
+        if [ "$state" = "completed failure" ] && never_started "$jobs"; then
+            lost="${lost:-; GitHub gave no runner to run} $run"
+            if in_time; then
+                echo "release: run $run of docfit $tag ended '$state', never given a runner: running it again" >&2
+                sleep "${RELEASE_POLL:-15}"
+                before=$run
+                dispatch
+                continue
+            fi
+        fi
+        echo "release: run $run of docfit $tag ended '$state'$lost" >&2
         gh run view "$run" -R "$TAP" --log-failed >&2 || true
         exit 1
         ;;
     esac
-    [ $(($(date +%s) - started)) -lt "$limit" ] || {
-        echo "release: run $run of docfit $tag still '$state' after ${limit}s: gh run view $run -R $TAP" >&2
+    in_time || {
+        echo "release: run $run of docfit $tag still '$state' after ${limit}s: gh run view $run -R $TAP$lost" >&2
         exit 1
     }
     sleep "${RELEASE_POLL:-15}"
