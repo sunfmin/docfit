@@ -1,0 +1,22 @@
+{
+  "tree": "8d84859329fc47ed8676bea837428e6f40db790e+d1fba762150c532c",
+  "picker": "codex:01a2537d-327c-7f90-b416-3dbd57aa6e47:default",
+  "author": "claude-code:92529045-d3dd-52f7-b4ff-14d0cfdd1de1:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/docfit-service/src/documents.rs:412:48: replace && with || in glob_of",
+        "why": "The conflict test covers a different-kind registration, leaving open whether an existing same-kind ADR entry incorrectly blocks a glob when a new ADR is adopted.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/docfit-service/src/kind.rs:114:13: delete match arm \"skill.md\" in Kind::conventional",
+        "why": "The new fixture puts SKILL.md inside skills/x, where directory inference can hide the loss of filename-based classification elsewhere.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 44
+}
