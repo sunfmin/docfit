@@ -53,14 +53,16 @@ EOF
 # reports as $RUN_ENDS, its jobs being $JOBS; but the cut's first $LOST runs
 # end in failure, GitHub having given their job no runner. After a dispatch,
 # `run list`, `run view` and the read of a run's jobs first fail as many times
-# as $FAKE/fail-list, fail-view and fail-jobs say. `run cancel` is logged with
-# whether origin still had the tag then.
+# as $FAKE/fail-list, fail-view and fail-jobs say; `gh api` prints the error's
+# body on stdout then, --jq not applied. `run cancel` is logged with whether
+# origin still had the tag then.
 cat >"$t/bin/gh" <<'EOF'
 #!/bin/sh
 flaky() {
     f=$(cat "$FAKE/fail-$1" 2>/dev/null || echo 0)
     [ "$f" -gt 0 ] || return 0
     echo $((f - 1)) >"$FAKE/fail-$1"
+    [ "$1" != jobs ] || echo '{"message":"Server Error","status":"500"}'
     echo "HTTP 500: Internal Server Error" >&2
     exit 1
 }
