@@ -78,21 +78,14 @@ fn a_number_with_a_unit_in_a_readme_is_red_naming_its_line() {
 }
 
 #[test]
-fn the_same_sentence_in_an_adr_is_green() {
-    let dir = fixture("# R\n");
-    std::fs::write(
-        dir.path().join("docs/adr/0001-x.md"),
-        "# X\n\nThe gate runs in 2 min.\n",
-    )
-    .unwrap();
-    let (code, answer) = check(dir.path());
-    assert_eq!(code, 0, "{answer}");
-}
-
-#[test]
-fn a_limit_in_code_or_a_number_without_a_unit_is_green() {
+fn a_limit_in_code_a_number_without_a_unit_or_a_measurement_in_an_adr_is_green() {
     let text = "# R\n\n```toml\nfast_limit = 300\ntook = \"2 min\"\n```\n\nSet `fast_limit = 300 ms`; step 2 of 3, v1.5s, in 2026.\n";
-    let (code, answer) = check(fixture(text).path());
+    let dir = fixture(text);
+    // Beside them an ADR, where a measurement is at home.
+    let adr = "# X\n\nThe gate runs in 2 min.\n";
+    std::fs::write(dir.path().join("docs/adr/0001-x.md"), adr).unwrap();
+    let (code, answer) = check(dir.path());
+    assert_eq!(measurements(&answer), Vec::<&Value>::new(), "{answer}");
     assert_eq!(code, 0, "{answer}");
 }
 

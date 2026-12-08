@@ -1,0 +1,53 @@
+{
+  "tree": "115735b37d8e3bf383669a3ba609e76b3996cc0b+d1fba762150c532c",
+  "picker": "codex:01a2564b-8e5f-7143-bc97-a0b9a4ef3ff8:default",
+  "author": "claude-code:a0232eb5-5877-5e31-8f77-e1a79a371231:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/docfit-service/src/refs.rs:34:9: replace Rule::listed -> Option<&[String]> with None",
+        "why": "The deleted accessor test checked that a listed rule returns its names. The merged cases assert scanner results, which can still pass if the scanner reads the enum directly.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/docfit-service/src/lib.rs:169:17: replace match guard changed with false in init",
+        "why": "The merged init test checks the files and exit code, leaving room for a successful write to be reported as unchanged.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/lib.rs:502:19: replace match guard !e.use_stderr() with true in answer",
+        "why": "The merged CLI test checks the JSON refusal for `fmt`, so it could still pass if parser responses meant for stderr also take that branch.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/docfit-service/src/paragraph.rs:482:21: replace || with && in measures",
+        "why": "The merged measurement test has only one compact decimal, `v1.5s`, so it may miss a boundary regression when a compact decimal unit appears in ordinary prose.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/docfit-service/src/hot.rs:159: the_count_starts_after_the_newest_commit_that_shrank_the_document",
+      "crates/docfit-service/src/hot.rs:188: a_shrink_past_the_window_is_not_read",
+      "crates/docfit-service/src/hot.rs:212: the_share_is_of_the_window_and_only_the_window_is_read",
+      "crates/docfit-service/src/refs/tests.rs:40: an_owner_a_url_a_longer_name_or_a_word_after_is_no_listed_ref",
+      "crates/docfit-service/src/refs/tests.rs:67: by_the_rule_an_owner_a_url_a_path_a_symbol_or_a_named_non_tracker_is_no_ref",
+      "crates/docfit-service/src/refs/tests.rs:100: an_escaped_quote_does_not_end_a_literal_nor_open_one",
+      "crates/docfit-service/src/refs/tests.rs:107: a_literal_ends_with_its_line_and_markdown_reads_quotes_as_text",
+      "crates/docfit-service/src/refs/tests.rs:116: only_a_listed_rule_answers_its_names",
+      "tests/binary.rs:79: an_unknown_command_is_refused_with_its_fix",
+      "tests/binary.rs:117: fmt_is_an_unknown_command",
+      "tests/check.rs:814: init_registers_by_path_where_the_directorys_glob_would_give_a_file_two_kinds",
+      "tests/check.rs:836: init_adds_the_glob_beside_adrs_listed_by_path_and_a_skill_alone_by_its_path",
+      "tests/check.rs:1228: init_registers_after_the_last_entry_when_a_table_follows_with_no_blank_line",
+      "tests/measurements.rs:81: the_same_sentence_in_an_adr_is_green",
+      "tests/measurements.rs:93: a_limit_in_code_or_a_number_without_a_unit_is_green"
+    ]
+  },
+  "added_lines": 0
+}

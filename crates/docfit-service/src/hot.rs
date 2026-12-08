@@ -156,71 +156,79 @@ mod tests {
     }
 
     #[test]
-    fn the_count_starts_after_the_newest_commit_that_shrank_the_document() {
-        let docs = [doc("A.md")];
-        // 40 changes, the 30 newest after c40 shrank it (hot today), then c5
-        // shrinks it (a paid task) and 5 more change it: 5 counted, not hot.
-        let before = |i: usize| (6..36).contains(&i) || (41..50).contains(&i);
-        let paid = shrunk(100, |i| i < 5 || before(i), |i| i == 5 || i == 40);
-        assert_eq!(debt(&docs, &paid, Hot::default()), vec![]);
-        // 26 changes after c26 shrank it: hot again, counted from it.
-        let again = shrunk(100, |i| i < 26 || (27..41).contains(&i), |i| i == 26);
-        let hot = debt(&docs, &again, Hot::default());
-        assert_eq!(hot[0].evidence["changed"], 26);
-        assert_eq!(hot[0].evidence["share"], 0.26);
-        assert_eq!(hot[0].evidence["window"], 100);
-        assert_eq!(hot[0].evidence["since"], "c26");
-        // A shrink of another document is not this one's.
-        let other: Vec<Commit> = history(100, |i| i < 26)
-            .into_iter()
-            .map(|mut c| {
-                c.shrank = vec!["B.md".into()];
-                c
-            })
-            .collect();
-        assert_eq!(
-            debt(&docs, &other, Hot::default())[0].evidence["since"],
-            json!(null)
-        );
-    }
-
-    #[test]
-    fn a_shrink_past_the_window_is_not_read() {
-        let docs = [doc("A.md")];
-        let old = shrunk(120, |i| i < 26, |i| i == 110);
-        let hot = debt(&docs, &old, Hot::default());
-        assert_eq!(hot[0].evidence["changed"], 26);
-        assert_eq!(hot[0].evidence["since"], json!(null));
-    }
-
-    #[test]
     fn a_document_is_hot_past_the_share_of_the_window_not_at_it() {
-        let docs = [doc("A.md")];
-        let at = history(100, |i| i < 25);
-        assert_eq!(debt(&docs, &at, Hot::default()), vec![]);
-        let past = history(100, |i| i < 26);
-        let hot = debt(&docs, &past, Hot::default());
-        assert_eq!(hot[0].evidence["changed"], 26);
-        assert_eq!(hot[0].evidence["share"], 0.26);
-        assert_eq!(hot[0].evidence["since"], json!(null));
-        let commits = hot[0].evidence["commits"].as_array().unwrap();
-        assert_eq!(commits.len(), SHOWN);
-        assert_eq!(commits[0], json!({ "commit": "c0", "subject": "change 0" }));
-    }
-
-    #[test]
-    fn the_share_is_of_the_window_and_only_the_window_is_read() {
-        let docs = [doc("A.md")];
-        // 4 of 4 commits: a young repo, nothing hot.
-        assert_eq!(debt(&docs, &history(4, |_| true), Hot::default()), vec![]);
-        // Every change past the window is not read.
-        let old = history(200, |i| i >= 100);
-        assert_eq!(debt(&docs, &old, Hot::default()), vec![]);
+        let usual = Hot::default();
         let small = Hot {
             window: 4,
             share: 0.5,
         };
-        assert_eq!(debt(&docs, &history(4, |i| i < 3), small).len(), 1);
+        // 40 changes, the 30 newest after c40 shrank it, then c5 shrinks it
+        // (a paid task) and 5 more change it.
+        let before = |i: usize| (6..36).contains(&i) || (41..50).contains(&i);
+        let paid = shrunk(100, |i| i < 5 || before(i), |i| i == 5 || i == 40);
+        let again = shrunk(100, |i| i < 26 || (27..41).contains(&i), |i| i == 26);
+        let mut other = history(100, |i| i < 26);
+        for commit in &mut other {
+            commit.shrank = vec!["B.md".into()];
+        }
+        let past = json!([26, 0.26, 100, null]);
+        // Each case's `changed`, `share`, `window` and `since`; null: not hot.
+        for (why, history, hot, want) in [
+            ("at the share", history(100, |i| i < 25), usual, json!(null)),
+            (
+                "past the share",
+                history(100, |i| i < 26),
+                usual,
+                past.clone(),
+            ),
+            (
+                "a young repo, 4 of 4",
+                history(4, |_| true),
+                usual,
+                json!(null),
+            ),
+            (
+                "changes past the window",
+                history(200, |i| i >= 100),
+                usual,
+                json!(null),
+            ),
+            (
+                "a window and share of its own",
+                history(4, |i| i < 3),
+                small,
+                json!([3, 0.75, 4, null]),
+            ),
+            ("counted after the newest shrink", paid, usual, json!(null)),
+            (
+                "hot again since the shrink",
+                again,
+                usual,
+                json!([26, 0.26, 100, "c26"]),
+            ),
+            ("another document's shrink", other, usual, past.clone()),
+            (
+                "a shrink past the window",
+                shrunk(120, |i| i < 26, |i| i == 110),
+                usual,
+                past,
+            ),
+        ] {
+            let found = debt(&[doc("A.md")], &history, hot);
+            let got = found.first().map(|d| {
+                let e = &d.evidence;
+                assert_eq!(
+                    e["commits"][0],
+                    json!({ "commit": "c0", "subject": "change 0" }),
+                    "{why}"
+                );
+                let changed = e["changed"].as_u64().unwrap() as usize;
+                let shown = e["commits"].as_array().unwrap().len();
+                assert_eq!(shown, changed.min(SHOWN), "{why}");
+                json!([e["changed"], e["share"], e["window"], e["since"]])
+            });
+            assert_eq!(json!(got), want, "{why}");
+        }
     }
 
     #[test]

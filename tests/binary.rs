@@ -76,14 +76,6 @@ fn help_is_the_manual() {
 }
 
 #[test]
-fn an_unknown_command_is_refused_with_its_fix() {
-    let (code, out) = docfit(&["nope"]);
-    assert_eq!(code, 2);
-    let answer: serde_json::Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(answer["error"][0]["fix"], "run `docfit --help`");
-}
-
-#[test]
 fn version_names_the_crate_version() {
     assert_eq!(
         docfit(&["--version"]),
@@ -114,7 +106,7 @@ fn help_answers_the_index_and_help_all_the_whole_manual() {
 }
 
 #[test]
-fn fmt_is_an_unknown_command() {
+fn fmt_is_an_unknown_command_refused_with_its_fix() {
     let (code, out) = docfit(&["fmt"]);
     assert_eq!(code, 2, "{out}");
     let answer: serde_json::Value = serde_json::from_str(&out).unwrap();
@@ -125,4 +117,5 @@ fn fmt_is_an_unknown_command() {
             .contains("unrecognized subcommand 'fmt'"),
         "{answer}"
     );
+    assert_eq!(answer["error"][0]["fix"], "run `docfit --help`");
 }
