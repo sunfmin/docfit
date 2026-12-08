@@ -2,8 +2,9 @@
 # Checks `release.sh cut` without building or publishing (gate.sh runs it):
 # cargo, rustup, lipo, codesign, curl and gh are faked, origin is a bare repo
 # here. A run unfinished when the cut ends is cancelled before its tag goes; a
-# run that completed, or was there before the dispatch, never is; a failing gh
-# poll is tried again; what the tap published is checked; a tag the cut pushed
+# run that completed, or was there before the dispatch, never is; a run GitHub
+# never gave a runner is run again, and no other red one; a failing gh poll is
+# tried again; what the tap published is checked; a tag the cut pushed
 # is gone from origin when it ends, and one origin already had on HEAD stays.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -39,10 +40,21 @@ prev=
 for a; do case "$prev" in -o) out=$a ;; esac; prev=$a; done
 cp "$FAKE/tap/docfit.tar.gz" "$out"
 EOF
+# The clock is $FAKE/clock: `sleep` moves it, `date +%s` reads it.
+cat >"$t/bin/sleep" <<'EOF'
+#!/bin/sh
+echo $(($(cat "$FAKE/clock") + $1)) >"$FAKE/clock"
+EOF
+cat >"$t/bin/date" <<'EOF'
+#!/bin/sh
+cat "$FAKE/clock"
+EOF
 # gh: `workflow run` makes run <n+1>, unless $NO_RUN is set, which `run view`
-# reports as $RUN_ENDS. After a dispatch, `run list` and `run view` first fail
-# as many times as $FAKE/fail-list and $FAKE/fail-view say. `run cancel` is
-# logged with whether origin still had the tag then.
+# reports as $RUN_ENDS, its jobs being $JOBS; but the cut's first $LOST runs
+# end in failure, GitHub having given their job no runner. After a dispatch,
+# `run list`, `run view` and the read of a run's jobs first fail as many times
+# as $FAKE/fail-list, fail-view and fail-jobs say. `run cancel` is logged with
+# whether origin still had the tag then.
 cat >"$t/bin/gh" <<'EOF'
 #!/bin/sh
 flaky() {
@@ -52,6 +64,10 @@ flaky() {
     echo "HTTP 500: Internal Server Error" >&2
     exit 1
 }
+lost() { [ "$(grep -c '^workflow run' "$FAKE/calls")" -le "$LOST" ]; }
+# answer <json>: as gh prints it through the --jq given last.
+answer() { echo "$1" | jq -r "$jq"; }
+for jq; do :; done
 case "$1 $2" in
 "workflow run")
     echo "$*" >>"$FAKE/calls"
@@ -65,7 +81,18 @@ case "$1 $2" in
 "run view")
     case "$*" in *--log-failed*) echo "the run's failed log"; exit 0 ;; esac
     flaky view
-    echo "$RUN_ENDS"
+    if lost; then echo "completed failure"; else echo "$RUN_ENDS"; fi
+    ;;
+"api repos/sunfmin/homebrew-tap/actions/runs/$(cat "$FAKE/n")/jobs")
+    flaky jobs
+    if lost; then JOBS=$UNSTARTED; fi
+    answer "{\"jobs\": [$JOBS]}"
+    ;;
+"api repos/sunfmin/homebrew-tap/check-runs/90/annotations")
+    answer '[{"annotation_level": "failure", "message": "The job was not acquired by Runner"}]'
+    ;;
+"api repos/sunfmin/homebrew-tap/check-runs/91/annotations")
+    answer '[{"annotation_level": "failure", "message": "Process completed with exit code 1."}]'
     ;;
 "run cancel")
     there=$(git ls-remote "$FAKE/origin.git" refs/tags/v1.2.3)
@@ -82,6 +109,10 @@ git init -q && git config user.email t@t && git config user.name t
 git add . && git commit -q -m one
 git remote add origin "$t/origin.git"
 echo 0 >"$t/n"
+echo 1000 >"$t/clock"
+# A run's job as GitHub's API says it: one never given a runner, and one that ran.
+UNSTARTED='{"id": 90, "runner_id": 0, "steps": []}'
+RAN='{"id": 91, "runner_id": 7, "steps": [{"name": "Build"}]}'
 
 # publish <version> [sha256]: the tap's formula at <version>, naming its
 # archive at its own sha256 or the one given.
@@ -97,17 +128,22 @@ end
 EOF
 }
 # run_cut <how the run ends>: the cut of v1.2.3, its gh calls in $t/calls.
-# Set LIMIT, NO_RUN or AUTHORITY for it in a subshell: sh keeps a variable set
+# Set LIMIT, NO_RUN, LOST, JOBS or AUTHORITY for it in a subshell: sh keeps a variable set
 # before a function call.
 run_cut() {
     : >"$t/calls"
     env PATH="$t/bin:$PATH" FAKE="$t" RUN_ENDS="$1" NO_RUN="${NO_RUN:-}" \
+        LOST="${LOST:-0}" UNSTARTED="$UNSTARTED" JOBS="${JOBS-$RAN}" \
         AUTHORITY="${AUTHORITY:-Developer ID Application: T (ABCDE12345)}" \
-        RELEASE_POLL=0 RELEASE_WAIT_LIMIT="${LIMIT:-20}" \
+        RELEASE_POLL=1 RELEASE_WAIT_LIMIT="${LIMIT:-20}" \
         packaging/release.sh cut v1.2.3 >"$t/out" 2>&1
 }
 fail() { echo "release-test: $*" >&2; cat "$t/calls" "$t/out" >&2; exit 1; }
 says() { grep -qF -- "$1" "$t/out" || fail "the cut does not say: $1"; }
+dispatched() {
+    n=$(grep -c '^workflow run' "$t/calls") || true
+    [ "$n" = "$1" ] || fail "the cut ran the tap's workflow $n times, not $1"
+}
 tagged() { git ls-remote "$t/origin.git" refs/tags/v1.2.3 | cut -f1; }
 untagged() { [ -z "$(tagged)" ] || fail "the tag the cut pushed is still on origin"; }
 uncancelled() { ! grep "^run cancel" "$t/calls" || fail "the cut cancelled a run it must not"; }
@@ -123,6 +159,40 @@ untagged
 
 if run_cut "completed failure"; then fail "a run that fails passes the cut"; fi
 says "the run's failed log"
+says "failure: Process completed with exit code 1."
+dispatched 1
+uncancelled
+untagged
+
+# GitHub gives the first two runs no runner: each is run again, saying why.
+echo 1 >"$t/fail-jobs"
+(LOST=2 run_cut "completed success") || fail "runs never given a runner fail the cut"
+[ "$(cat "$t/fail-jobs")" = 0 ] || fail "gh was not asked for the jobs again"
+says "failure: The job was not acquired by Runner"
+dispatched 3
+uncancelled
+untagged
+
+# A run cancelled in the queue was stopped by someone, and one without a job
+# is a broken workflow: neither is run again.
+if (JOBS=$UNSTARTED run_cut "completed cancelled"); then fail "a cancelled run passes the cut"; fi
+dispatched 1
+untagged
+if (JOBS='' run_cut "completed failure"); then fail "a run without a job passes the cut"; fi
+dispatched 1
+untagged
+
+# The limit passes after a lost run: the one run again is cancelled, then the
+# tag goes. A lost run that ends at the limit is not run again.
+if (LOST=1 LIMIT=5 run_cut "queued "); then fail "a run still queued after a lost one passes the cut"; fi
+says "GitHub gave no runner to run $(($(cat "$t/n") - 1))"
+dispatched 2
+[ "$(grep "^run cancel" "$t/calls")" = "run cancel $(cat "$t/n") tag:there" ] ||
+    fail "the run again was not the one cancelled before the tag went"
+untagged
+if (LOST=1 LIMIT=0 run_cut "completed success"); then fail "a run lost at the limit passes the cut"; fi
+says "GitHub gave no runner to run $(cat "$t/n")"
+dispatched 1
 uncancelled
 untagged
 
