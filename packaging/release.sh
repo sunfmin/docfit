@@ -15,7 +15,19 @@
 #   release.sh cut <vX.Y.Z>   build, push the tag to origin, run the tap's
 #                             release.yml on it and wait for that run, bounded
 #                             (RELEASE_WAIT_LIMIT seconds from the cut's start,
-#                             default 2400); publishes nothing from this host
+#                             default 2400; RELEASE_POLL seconds between polls,
+#                             default 5 for the run to appear, 15 for it to
+#                             end; a gh poll that fails is tried again); then
+#                             fail unless the tap's formula says the version,
+#                             the archive it names downloads at its sha256, and
+#                             `signed` takes the binary in it. A cut that ends
+#                             early cancels the run it dispatched, if that has
+#                             not completed; however it ends, it then takes
+#                             away the tag it pushed. Publishes nothing from
+#                             this host
+#   release.sh signed <file>  exit 0 if the file is universal and its signature
+#                             verifies, with Developer ID Application authority
+#                             and a TeamIdentifier; else 1, saying why
 #   release.sh check-tag <vX.Y.Z>  exit 0 if cut would take the version, 2 if not
 #   release.sh dry            what the gate runs: build at the development form
 #                             X.Y.Z+<commits>.g<commit>[.dirty], check the
@@ -37,7 +49,7 @@ TARGETS="aarch64-apple-darwin x86_64-apple-darwin"
 DIST=${DIST:-dist}
 
 usage() {
-    echo "usage: release.sh build <vX.Y.Z> <outdir> | cut <vX.Y.Z> | dry | check-tag <vX.Y.Z>" >&2
+    echo "usage: release.sh build <vX.Y.Z> <outdir> | cut <vX.Y.Z> | signed <file> | dry | check-tag <vX.Y.Z>" >&2
     exit 2
 }
 
@@ -116,16 +128,34 @@ FORMULA
     ruby -c "$2/docfit.rb" >/dev/null
 }
 
+# signed <file>: fails, saying why, unless the file is universal, its
+# signature verifies, and `codesign -dv` names Developer ID Application
+# authority and a TeamIdentifier.
+signed() {
+    archs=$(lipo -archs "$1" 2>&1) || archs=
+    said=$(codesign -dv --verbose=4 "$1" 2>&1) || true
+    if [ "$archs" = "x86_64 arm64" ] && codesign --verify --strict "$1" 2>/dev/null &&
+        echo "$said" | grep -q '^Authority=Developer ID Application: ' &&
+        echo "$said" | grep -Eqx 'TeamIdentifier=[A-Z0-9]{10}'; then
+        echo "release: $1 is universal and signed: $(echo "$said" | grep -m1 '^Authority='), $(echo "$said" | grep '^TeamIdentifier=')"
+        return 0
+    fi
+    echo "release: $1 is not a universal binary signed with Developer ID Application: lipo -archs says '$archs', codesign -dv --verbose=4 says:" >&2
+    echo "$said" | grep -E '^(Authority|TeamIdentifier|Signature|CodeDirectory)|not signed|No such file' >&2 || true
+    return 1
+}
+
 # push_tag <tag>: origin has <tag> on HEAD. factorium's own tag step tags
 # HEAD after the cut and fails on a tag origin already holds, so a tag this
-# cut pushed is taken away again when the cut ends, however it ends.
+# cut pushed is taken away again when the cut ends, however it ends
+# (end_cut).
 push_tag() {
     head=$(git rev-parse HEAD)
     # An annotated tag's peeled line (^{}) comes after it: the last line is the commit.
     there=$(git ls-remote origin "refs/tags/$1" "refs/tags/$1^{}" | tail -n1 | cut -f1)
     if [ -z "$there" ]; then
         git push --quiet origin "$head:refs/tags/$1"
-        trap 'git push --quiet origin ":refs/tags/$tag"' EXIT
+        pushed=yes
     elif [ "$there" != "$head" ]; then
         echo "release: origin's $1 is on $there, not HEAD ($head)" >&2
         exit 1
@@ -140,6 +170,24 @@ latest_run() {
         --jq "[.[] | select(.displayTitle == \"docfit $1\") | .databaseId] | max // empty"
 }
 
+# end_cut, on the cut's exit: a run it dispatched that has not completed is
+# cancelled first, so no run is left building a tag that is gone; then the
+# tag it pushed is taken away. The run that was newest before the dispatch is
+# not the cut's, and is never cancelled.
+end_cut() {
+    rm -rf "$published"
+    if [ "$dispatched" = yes ] && [ "$ended" != yes ]; then
+        [ -n "$run" ] || run=$(latest_run "$tag") || run=
+        if [ -n "$run" ] && [ "$run" != "$before" ]; then
+            gh run cancel "$run" -R "$TAP" >/dev/null ||
+                echo "release: could not cancel run $run: gh run cancel $run -R $TAP" >&2
+        else
+            echo "release: no release.yml run of docfit $tag in $TAP found to cancel" >&2
+        fi
+    fi
+    [ "$pushed" != yes ] || git push --quiet origin ":refs/tags/$tag"
+}
+
 case "${1:-}" in
 check-tag)
     [ $# -eq 2 ] || usage
@@ -151,6 +199,11 @@ build)
     check_tag "$2"
     build "${2#v}" "$3"
     echo "release: built docfit $version, universal, in $3"
+    exit 0
+    ;;
+signed)
+    [ $# -eq 2 ] || usage
+    signed "$2" || exit 1
     exit 0
     ;;
 dry)
@@ -175,29 +228,43 @@ check_tag "$2"
 tag=$2
 started=$(date +%s)
 limit=${RELEASE_WAIT_LIMIT:-2400}
+pushed='' dispatched='' ended='' run='' before=''
+published=$(mktemp -d)
+trap end_cut EXIT
 
 # Built here first: a tag goes out only on a commit that builds at its version.
 build "${tag#v}" "$DIST"
 before=$(latest_run "$tag")
 push_tag "$tag"
+# Set before the call: one that fails here may still have started a run.
+dispatched=yes
 gh workflow run release.yml -R "$TAP" -f repo=docfit -f "tag=$tag"
 
-run=
 while :; do
-    run=$(latest_run "$tag")
-    [ -n "$run" ] && [ "$run" != "$before" ] && break
+    found=$(latest_run "$tag") || {
+        echo "release: gh run list failed; trying again" >&2
+        found=
+    }
+    [ -n "$found" ] && [ "$found" != "$before" ] && run=$found && break
     [ $(($(date +%s) - started)) -lt "$limit" ] || {
         echo "release: no release.yml run of docfit $tag in $TAP after ${limit}s" >&2
         exit 1
     }
-    sleep 5
+    sleep "${RELEASE_POLL:-5}"
 done
 echo "release: waiting for https://github.com/$TAP/actions/runs/$run"
 while :; do
-    state=$(gh run view "$run" -R "$TAP" --json status,conclusion --jq '.status + " " + .conclusion')
+    state=$(gh run view "$run" -R "$TAP" --json status,conclusion --jq '.status + " " + .conclusion') || {
+        echo "release: gh run view $run failed; trying again" >&2
+        state=
+    }
     case "$state" in
-    "completed success") break ;;
+    "completed success")
+        ended=yes
+        break
+        ;;
     completed*)
+        ended=yes
         echo "release: run $run of docfit $tag ended '$state'" >&2
         gh run view "$run" -R "$TAP" --log-failed >&2 || true
         exit 1
@@ -207,6 +274,25 @@ while :; do
         echo "release: run $run of docfit $tag still '$state' after ${limit}s: gh run view $run -R $TAP" >&2
         exit 1
     }
-    sleep 15
+    sleep "${RELEASE_POLL:-15}"
 done
+
+# What Homebrew installs now: the archive the tap's formula names, at its
+# sha256, holding a universal binary signed with Developer ID.
+formula=$published/docfit.rb
+gh api "repos/$TAP/contents/Formula/docfit.rb" -H 'Accept: application/vnd.github.raw' >"$formula"
+grep -qxF "  version \"$version\"" "$formula" || {
+    echo "release: $TAP's Formula/docfit.rb is not docfit $version after run $run" >&2
+    exit 1
+}
+url=$(sed -n 's/^  url "\(.*\)"$/\1/p' "$formula")
+want=$(sed -n 's/^  sha256 "\(.*\)"$/\1/p' "$formula")
+curl -fsSL --retry 3 -o "$published/docfit.tar.gz" "$url"
+got=$(shasum -a 256 "$published/docfit.tar.gz" | cut -d' ' -f1)
+[ "$got" = "$want" ] || {
+    echo "release: $url is not at the sha256 the formula names, $want, but at $got" >&2
+    exit 1
+}
+tar -xzf "$published/docfit.tar.gz" -C "$published" docfit
+signed "$published/docfit" || exit 1
 echo "release: docfit $tag is published ($(($(date +%s) - started))s)"
