@@ -185,6 +185,12 @@
       "test": "docfit-core::tests::a_measure_is_kept_only_past_its_budget",
       "hash": "17f3ad223cbfa7b0",
       "reason": "It asserts kept is None at the budget and at 0,0 and Some past it; a_baseline_it_cannot_read_or_write_is_refused asserts refusals and none of these bounds."
+    },
+    {
+      "suite": "rust",
+      "test": "docfit-service::hot::tests::a_document_is_hot_past_the_share_of_the_window_not_at_it",
+      "hash": "714c3fa85da4df67",
+      "reason": "A table of edge cases on the pure detector (at vs past the share, a young repo, a small window, a paid shrink then more changes, shrinks counted again, another file's shrink); a_hot_file_counts_only_the_changes_after_the_commit_that_last_shrank_it asserts three git-built scenarios through the binary and none of these boundaries."
     }
   ],
   "kept_files": [
@@ -224,7 +230,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 1,
-      "test_seconds": 13.298
+      "test_seconds": 13.93
     }
   }
 }
