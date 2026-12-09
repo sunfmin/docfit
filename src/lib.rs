@@ -456,6 +456,16 @@ struct MeasurementTopic;
 #[topic(name = "hot-file")]
 struct HotFileTopic;
 
+/// Where docfit's own source keeps what: for whoever changes docfit, or takes it as an example of the split `agent-cli help crates` and `agent-cli help handle` describe. Using docfit on a repo needs none of it.
+///
+/// - `crates/docfit-core`, the pure crate: what docfit decides with no I/O. `Request` and `Answer` (`command.rs`), each command as data, read and written as JSON; and of a measure the baseline holds, `limit` (the most it may be), `tighten` (where `docfit ratchet` moves the hold) and `kept` (whether the baseline keeps it). Flux checks every function (`./verify.sh`), none trusted or ignored; it depends on serde and Flux alone.
+/// - `crates/docfit-service`, the effect crate: `handle(Request) -> Answer` answers every command, reading git and the repo's files and writing the baseline and `docfit.toml`. One module per mechanism: `kind.rs` (the kinds, their readers and default budgets: the one home of the table in `docfit --help`), `documents.rs` (which kind registers each file), `budget.rs` (budgets and the baseline), `edit.rs` (edits to `docfit.toml`), `paragraph.rs` (`docfit where`), `pointers.rs`, `refs.rs`, `restates.rs`, `measurements.rs`, `hot.rs`, `tasks.rs` (`docfit next`), `survey.rs` (what is read of a repo, judged against the baseline) and `repo.rs` (git, the one place that runs it). `constants()` gives the manual the values it quotes.
+/// - The root crate, the binary: `src/main.rs` calls `docfit::main`; `src/lib.rs` holds this manual (clap's doc comments and these topics, through agent-help), parses the command line into a `Request`, has `docfit_service::handle` answer it, and prints the `Answer`. It decides nothing.
+/// - `build.rs` stamps `DOCFIT_VERSION` (`src/version.rs`). `tests/` runs the built binary on scratch repos, a file per command or check; unit tests sit beside their code. `gate.sh` is the gate, its steps listed in its first comment; `packaging/` releases docfit.
+#[derive(Topic)]
+#[topic(name = "source")]
+struct SourceTopic;
+
 fn help() -> Help {
     let help = Help::new(<Cli as clap::CommandFactory>::command())
         .topic::<RehomeTopic>()
@@ -463,7 +473,8 @@ fn help() -> Help {
         .topic::<DropTopic>()
         .topic::<RestatesTopic>()
         .topic::<MeasurementTopic>()
-        .topic::<HotFileTopic>();
+        .topic::<HotFileTopic>()
+        .topic::<SourceTopic>();
     docfit_service::constants()
         .into_iter()
         .fold(help, |help, (name, value)| help.constant(name, value))
