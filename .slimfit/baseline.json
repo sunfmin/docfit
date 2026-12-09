@@ -149,6 +149,12 @@
       "test": "docfit::measurements::an_agent_doc_and_a_skill_are_checked_and_where_finds_the_same",
       "hash": "2fcc1ef0911680cb",
       "reason": "it checks that measurements are red in an agent doc and a skill, not in a glossary, and that where lists them as evidence; where_lists_what_check_counts asserts only a readme's strings and copies on a catalog fixture: no assertion maps, and merging would put two kinds of count in one test and hide which failed"
+    },
+    {
+      "suite": "rust",
+      "test": "docfit::check::init_adds_after_the_last_entry_a_directorys_glob_or_a_path_where_the_glob_would_give_a_file_two_kinds",
+      "hash": "97a5fd809340fd81",
+      "reason": "Its assertions (a glob beside an ADR listed by path; by-path entries where an entry, a sibling's name or the directory gives another kind or none; lines added after the last entry though a table follows with no blank line) have no counterpart in init_keeps_what_is_registered_and_adds_only_what_is_not, whose repo (an inline-table entry, a blank line before [other], a big CLAUDE.md for the baseline) conflicts: folding either setup into the other changes what it checks."
     }
   ],
   "kept_files": [
