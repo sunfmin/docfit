@@ -1,0 +1,7 @@
+{
+  "tree": "39c84b6ffb80db45fd197a64ece4e469f7c0396d+d1fba762150c532c",
+  "picker": "codex:01a25ac2-1e62-72e1-adbd-76f663d4d64f:default",
+  "author": "claude-code:7b52c713-442f-587b-ad40-90be61b513ee:opus",
+  "none": "The sole mutant replaces the entire help builder, and existing help tests would likely catch the loss of established topics before exercising the new source topic.",
+  "added_lines": 5
+}
