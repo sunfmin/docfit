@@ -173,6 +173,18 @@
       "test": "docfit-service::restates::tests::windows_that_overlap_join_one_run",
       "hash": "8950037df980e66f",
       "reason": "It asserts exact (line, end) ranges of joined windows in four shapes (a run, a run joined across a window absent from the source, a run across a blank line, two runs split by a non-matching line); a_task_paid_and_ratcheted_is_gone asserts only that a restates fault exists."
+    },
+    {
+      "suite": "rust",
+      "test": "docfit-core::tests::a_hold_only_tightens",
+      "hash": "10e0404447b9e719",
+      "reason": "It asserts tighten at, below and above the hold (10,9 / 10,10 / 10,11); must_read_bytes_is_... runs it through the binary but asserts none of these bounds."
+    },
+    {
+      "suite": "rust",
+      "test": "docfit-core::tests::a_measure_is_kept_only_past_its_budget",
+      "hash": "17f3ad223cbfa7b0",
+      "reason": "It asserts kept is None at the budget and at 0,0 and Some past it; a_baseline_it_cannot_read_or_write_is_refused asserts refusals and none of these bounds."
     }
   ],
   "kept_files": [
