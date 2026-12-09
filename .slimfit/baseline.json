@@ -155,6 +155,24 @@
       "test": "docfit::check::init_adds_after_the_last_entry_a_directorys_glob_or_a_path_where_the_glob_would_give_a_file_two_kinds",
       "hash": "97a5fd809340fd81",
       "reason": "Its assertions (a glob beside an ADR listed by path; by-path entries where an entry, a sibling's name or the directory gives another kind or none; lines added after the last entry though a table follows with no blank line) have no counterpart in init_keeps_what_is_registered_and_adds_only_what_is_not, whose repo (an inline-table entry, a blank line before [other], a big CLAUDE.md for the baseline) conflicts: folding either setup into the other changes what it checks."
+    },
+    {
+      "suite": "rust",
+      "test": "docfit-service::restates::tests::an_index_holds_a_run_once_per_file_at_its_first_line",
+      "hash": "5e51ccc8f438670d",
+      "reason": "It asserts Index::new keeps one place per file, at the run's first line, over a 1000-repeat file; a_skills_default_budget_is_6144_bytes asserts nothing of the index, only runs it through the binary."
+    },
+    {
+      "suite": "rust",
+      "test": "docfit-service::restates::tests::a_fence_names_its_source_only_inside_it_and_by_a_whole_name",
+      "hash": "01a3b3e8213e329b",
+      "reason": "It asserts the whole-name boundary (`xa.rs` and `a.rsx` do not name src/a.rs) and that an unfenced copy after a naming fence is still a copy at lines 8-10; the integration test asserts only exit codes for a path, an info-string name and two other names, and spawns the binary per case."
+    },
+    {
+      "suite": "rust",
+      "test": "docfit-service::restates::tests::windows_that_overlap_join_one_run",
+      "hash": "8950037df980e66f",
+      "reason": "It asserts exact (line, end) ranges of joined windows in four shapes (a run, a run joined across a window absent from the source, a run across a blank line, two runs split by a non-matching line); a_task_paid_and_ratcheted_is_gone asserts only that a restates fault exists."
     }
   ],
   "kept_files": [
