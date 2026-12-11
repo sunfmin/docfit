@@ -191,6 +191,18 @@
       "test": "docfit-service::hot::tests::a_document_is_hot_past_the_share_of_the_window_not_at_it",
       "hash": "714c3fa85da4df67",
       "reason": "A table of edge cases on the pure detector (at vs past the share, a young repo, a small window, a paid shrink then more changes, shrinks counted again, another file's shrink); a_hot_file_counts_only_the_changes_after_the_commit_that_last_shrank_it asserts three git-built scenarios through the binary and none of these boundaries."
+    },
+    {
+      "suite": "rust",
+      "test": "docfit::restates::held_counts_are_green_until_they_grow_and_ratchet_only_lowers_them",
+      "hash": "77f26b262ffe6ae4",
+      "reason": "Its assertions are on restates faults (strings and copies counts, a strings fault's line, size and limit) over a catalog fixture; the measurements test asserts only measurement faults on a fixture with no catalog. Merging needs one fixture holding both, which changes the baseline counts each asserts and hides which fault kind failed; the lines they share are the baseline and ratchet machinery."
+    },
+    {
+      "suite": "rust",
+      "test": "docfit::check::at_its_budget_exactly_is_within_it",
+      "hash": "9307650c708f1794",
+      "reason": "It asserts boundaries the baseline test does not: of two paragraphs of equal length the first is reported (line 1), an over-budget fix with no baseline reads '(it is 17): ', and a file shrunk to its byte budget exactly drops bytes from the baseline while its paragraph stays held. The other test starts from a stale baseline holding a 'line' key and asserts that key is dropped and the paragraph limit 5; folding this test's no-baseline start into that setup changes what each checks."
     }
   ],
   "kept_files": [
@@ -230,7 +242,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 1,
-      "test_seconds": 13.93
+      "test_seconds": 14.112
     }
   }
 }
