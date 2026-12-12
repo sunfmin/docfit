@@ -1,5 +1,5 @@
 #!/bin/sh
-# The fast gate (factorium.toml): fmt, Flux (verify.sh), clippy, then slimfit runs the tests once and checks them against .slimfit/baseline.json, then the doctests, then truefit checks the stand-ins, then the built docfit checks this repo's own documents, then the release script short of publishing.
+# The fast gate (factorium.toml): fmt, Flux (verify.sh), clippy, then slimfit runs the tests once and checks them against .slimfit/baseline.json, then the doctests, then truefit check judges the stand-ins and promises, then the built docfit checks this repo's own documents, then the release script short of publishing.
 set -eu
 cd "$(dirname "$0")"
 # The gate runs on the Rust nightly the installed flux-toolchain names, the
@@ -17,8 +17,18 @@ cargo clippy --workspace --all-targets --quiet -- -D warnings
 slimfit check
 # The doctests, which nextest does not run.
 cargo test --quiet --doc --workspace
-# Each stand-in answers every case of its contract (truefit.toml); none is declared yet.
-truefit contract >/dev/null || truefit contract
+# Every tie truefit judges without the real system, in one run (`truefit
+# check --help`): each stand-in found declared and answering its cases, each
+# promise of the ADRs checked by its test; none yet, so it passes. Real runs
+# are `truefit next --all`'s, at idle. A truefit older than 0.1.44, the first
+# with `check`, is refused naming the upgrade (`agent-cli help gate`).
+truefit_said=$(truefit --version 2>&1) || truefit_said="no truefit: $truefit_said"
+truefit_has=$(printf '%s\n' "$truefit_said" | sed -n 's/^truefit \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p')
+if [ "$(printf '%s\n' 0.1.44 "$truefit_has" | sort -t. -k1,1n -k2,2n -k3,3n | sed -n 1p)" != 0.1.44 ]; then
+    echo "gate: \`truefit check\` needs truefit 0.1.44 or newer, and this is: $truefit_said. Upgrade it: brew upgrade sunfmin/tap/truefit (or brew install sunfmin/tap/truefit)." >&2
+    exit 1
+fi
+truefit check >/dev/null || truefit check
 cargo build --quiet
 ./target/debug/docfit check
 # The release script, as far as it goes without publishing.
