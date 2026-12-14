@@ -39,8 +39,10 @@
 #                             saying why, if not
 #
 # The formula's desc is Cargo.toml's description, its one home; build refuses
-# one check-desc refuses. The formula opens with `# audience: agent` exactly
-# when the repo holds skills/docfit/SKILL.md: an agent's tool.
+# one check-desc refuses. Exactly when the repo holds skills/docfit/SKILL.md,
+# an agent's tool, the formula's class opens with `# audience: agent` and
+# `# agent-when: <the skill's description>`, the skill its one home; build
+# refuses a description that does not begin `Use when`.
 #
 # DIST names another directory than dist/.
 set -eu
@@ -97,6 +99,19 @@ desc() {
     echo "$d"
 }
 
+# when: the skill's frontmatter description, on its one line; refused, saying
+# why, unless it begins `Use when`: when an agent should reach for docfit.
+when() {
+    w=$(sed -n '1{/^---$/!q;};2,/^---$/s/^description:[[:space:]]*//p' skills/docfit/SKILL.md | head -n1)
+    case "$w" in
+    "Use when"*) echo "$w" ;;
+    *)
+        echo "release: skills/docfit/SKILL.md's description does not begin with \`Use when\`, saying when an agent should reach for docfit: $w" >&2
+        exit 2
+        ;;
+    esac
+}
+
 # toolchain: the toolchain rust-toolchain.toml pins (the one the gate passed)
 # with both targets, its own bin first on PATH: a `cargo` ahead of rustup's
 # there (Homebrew's) has no Intel target, and rustup's proxy is not enough, as
@@ -119,9 +134,13 @@ toolchain() {
 # release builds the development form.
 build() {
     desc=$(desc) || exit 2
-    audience=
-    [ ! -f skills/docfit/SKILL.md ] || audience="# audience: agent
+    marks=
+    if [ -f skills/docfit/SKILL.md ]; then
+        when=$(when) || exit 2
+        marks="  # audience: agent
+  # agent-when: $when
 "
+    fi
     toolchain
     # build.rs takes a set DOCFIT_RELEASE, even an empty one, as the version.
     if [ -n "$1" ]; then export DOCFIT_RELEASE="$1"; else unset DOCFIT_RELEASE; fi
@@ -145,8 +164,8 @@ build() {
         exit 1
     }
     cat >"$2/docfit.rb" <<FORMULA
-${audience}class Docfit < Formula
-  desc "$desc"
+class Docfit < Formula
+${marks}  desc "$desc"
   homepage "$REPO"
   url "@URL@"
   sha256 "@SHA256@"
@@ -315,8 +334,8 @@ dry)
         echo "release: $DIST/docfit --version says '$version', not X.Y.Z+<commits>.g<commit>[.dirty]" >&2
         exit 1
     }
-    grep -c '^# audience: agent$' "$DIST/docfit.rb" | grep -qx "$([ -f skills/docfit/SKILL.md ] && echo 1 || echo 0)" || {
-        echo "release: $DIST/docfit.rb's '# audience: agent' does not match skills/docfit/SKILL.md" >&2
+    grep -c '^  # audience: agent$' "$DIST/docfit.rb" | grep -qx "$([ -f skills/docfit/SKILL.md ] && echo 1 || echo 0)" || {
+        echo "release: $DIST/docfit.rb's '  # audience: agent' does not match skills/docfit/SKILL.md" >&2
         exit 1
     }
     echo "release: dry ok (docfit $version, universal, $DIST)"

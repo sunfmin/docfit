@@ -7,8 +7,9 @@
 # tried again; what the tap published is checked; a tag the cut pushed
 # is gone from origin when it ends, and one origin already had on HEAD stays.
 # The formula's desc is Cargo.toml's description, and a bad one is refused
-# before anything is built; the formula is marked an agent's tool exactly
-# when the repo holds its skill.
+# before anything is built; the formula is marked an agent's tool, with when
+# to reach for it (the skill's description), exactly when the repo holds its
+# skill, and a skill whose description does not begin `Use when` is refused.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
@@ -17,7 +18,8 @@ mkdir -p "$t/bin" "$t/repo/packaging" "$t/repo/skills/docfit" "$t/tap"
 cp "$here/release.sh" "$t/repo/packaging/"
 good_desc="Keeps each of a repo's documents in its one home and within its size budget"
 printf '[package]\nname = "docfit"\ndescription = "%s"\n' "$good_desc" >"$t/repo/Cargo.toml"
-echo skill >"$t/repo/skills/docfit/SKILL.md"
+good_when="Use when a task asks to keep a repo's documents in their homes"
+printf -- '---\nname: docfit\ndescription: %s\n---\n\n# docfit\n' "$good_when" >"$t/repo/skills/docfit/SKILL.md"
 cat >"$t/bin/cargo" <<'EOF'
 #!/bin/sh
 prev=
@@ -254,7 +256,9 @@ says "not HEAD"
 build() { env PATH="$t/bin:$PATH" packaging/release.sh build v1.2.3 "$t/built" >"$t/out" 2>&1; }
 build || fail "build fails"
 grep -qxF "  desc \"$good_desc\"" "$t/built/docfit.rb" || fail "the formula's desc is not Cargo.toml's"
-[ "$(grep -c '^# audience: agent$' "$t/built/docfit.rb")" = 1 ] || fail "the formula is not marked an agent's tool"
+[ "$(sed -n 1,3p "$t/built/docfit.rb")" = "class Docfit < Formula
+  # audience: agent
+  # agent-when: $good_when" ] || fail "the formula's class does not open marked an agent's tool, with the skill's description"
 mv skills skills.away
 build || fail "build without the skill fails"
 mv skills.away skills
@@ -267,4 +271,11 @@ if env PATH="$t/bin:$PATH" DIST="$t/dry" packaging/release.sh dry >"$t/out" 2>&1
 says "says 'binary' or 'parses a command'"
 [ ! -e "$t/dry" ] || fail "the dry run built with a bad desc"
 mv Cargo.toml.good Cargo.toml
+# A skill that does not say when to reach for the tool: refused before it builds.
+cp skills/docfit/SKILL.md SKILL.md.good
+printf -- '---\nname: docfit\ndescription: Keeps documents\n---\n' >skills/docfit/SKILL.md
+if env PATH="$t/bin:$PATH" DIST="$t/dry" packaging/release.sh dry >"$t/out" 2>&1; then fail "the dry run takes a skill not saying when to use it"; fi
+says "does not begin with \`Use when\`"
+[ ! -e "$t/dry" ] || fail "the dry run built with a skill not saying when to use it"
+mv SKILL.md.good skills/docfit/SKILL.md
 echo "release-test: ok"
