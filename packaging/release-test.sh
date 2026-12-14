@@ -6,12 +6,18 @@
 # never gave a runner is run again, and no other red one; a failing gh poll is
 # tried again; what the tap published is checked; a tag the cut pushed
 # is gone from origin when it ends, and one origin already had on HEAD stays.
+# The formula's desc is Cargo.toml's description, and a bad one is refused
+# before anything is built; the formula is marked an agent's tool exactly
+# when the repo holds its skill.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
-mkdir -p "$t/bin" "$t/repo/packaging" "$t/tap"
+mkdir -p "$t/bin" "$t/repo/packaging" "$t/repo/skills/docfit" "$t/tap"
 cp "$here/release.sh" "$t/repo/packaging/"
+good_desc="Keeps each of a repo's documents in its one home and within its size budget"
+printf '[package]\nname = "docfit"\ndescription = "%s"\n' "$good_desc" >"$t/repo/Cargo.toml"
+echo skill >"$t/repo/skills/docfit/SKILL.md"
 cat >"$t/bin/cargo" <<'EOF'
 #!/bin/sh
 prev=
@@ -244,4 +250,21 @@ if run_cut "completed success"; then fail "a tag origin has on another commit pa
 says "not HEAD"
 [ ! -s "$t/calls" ] || fail "the cut ran the tap's workflow on another commit's tag"
 [ -n "$(tagged)" ] || fail "the cut took away a tag it did not push"
+# The formula: Cargo.toml's desc, marked an agent's tool while the skill is there.
+build() { env PATH="$t/bin:$PATH" packaging/release.sh build v1.2.3 "$t/built" >"$t/out" 2>&1; }
+build || fail "build fails"
+grep -qxF "  desc \"$good_desc\"" "$t/built/docfit.rb" || fail "the formula's desc is not Cargo.toml's"
+[ "$(grep -c '^# audience: agent$' "$t/built/docfit.rb")" = 1 ] || fail "the formula is not marked an agent's tool"
+mv skills skills.away
+build || fail "build without the skill fails"
+mv skills.away skills
+! grep -q 'audience' "$t/built/docfit.rb" || fail "a formula without the skill is marked an agent's tool"
+# A bad desc: the dry run refuses it, saying why, before it builds.
+cp Cargo.toml Cargo.toml.good
+printf '[package]\nname = "docfit"\ndescription = "The x binary: parses a command"\n' >Cargo.toml
+: >"$t/calls"
+if env PATH="$t/bin:$PATH" DIST="$t/dry" packaging/release.sh dry >"$t/out" 2>&1; then fail "the dry run takes a bad desc"; fi
+says "says 'binary' or 'parses a command'"
+[ ! -e "$t/dry" ] || fail "the dry run built with a bad desc"
+mv Cargo.toml.good Cargo.toml
 echo "release-test: ok"

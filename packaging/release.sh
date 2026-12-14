@@ -35,6 +35,12 @@
 #   release.sh dry            what the gate runs: build at the development form
 #                             X.Y.Z+<commits>.g<commit>[.dirty], check the
 #                             formula, publish nothing
+#   release.sh check-desc <desc>  exit 0 if a formula may carry the desc, 2,
+#                             saying why, if not
+#
+# The formula's desc is Cargo.toml's description, its one home; build refuses
+# one check-desc refuses. The formula opens with `# audience: agent` exactly
+# when the repo holds skills/docfit/SKILL.md: an agent's tool.
 #
 # DIST names another directory than dist/.
 set -eu
@@ -52,7 +58,7 @@ TARGETS="aarch64-apple-darwin x86_64-apple-darwin"
 DIST=${DIST:-dist}
 
 usage() {
-    echo "usage: release.sh build <vX.Y.Z> <outdir> | cut <vX.Y.Z> | signed <file> | dry | check-tag <vX.Y.Z>" >&2
+    echo "usage: release.sh build <vX.Y.Z> <outdir> | cut <vX.Y.Z> | signed <file> | dry | check-tag <vX.Y.Z> | check-desc <desc>" >&2
     exit 2
 }
 
@@ -64,6 +70,31 @@ check_tag() {
     *) usage ;;
     esac
     case "$1" in v*.*.*.*) usage ;; esac
+}
+
+# check_desc <desc>: refuses, saying why, a desc that is empty, over 80
+# characters, starts with the tool's name, says "binary" or "parses a
+# command", or ends with a period.
+check_desc() {
+    why=
+    case "$1" in
+    '') why="is empty" ;;
+    [Dd]ocfit*) why="starts with the tool's name" ;;
+    *binary* | *"parses a command"*) why="says 'binary' or 'parses a command'" ;;
+    *.) why="ends with a period" ;;
+    esac
+    [ -n "$why" ] || [ "${#1}" -le 80 ] || why="is over 80 characters (${#1})"
+    [ -z "$why" ] || {
+        echo "release: the formula's desc '$1' $why" >&2
+        exit 2
+    }
+}
+
+# desc: Cargo.toml's [package] description, checked.
+desc() {
+    d=$(sed -n '/^\[package\]/,/^\[/s/^description = "\(.*\)"$/\1/p' Cargo.toml)
+    check_desc "$d"
+    echo "$d"
 }
 
 # toolchain: the toolchain rust-toolchain.toml pins (the one the gate passed)
@@ -87,6 +118,10 @@ toolchain() {
 # <outdir>; answers (in $version) the version the binary says. An empty
 # release builds the development form.
 build() {
+    desc=$(desc) || exit 2
+    audience=
+    [ ! -f skills/docfit/SKILL.md ] || audience="# audience: agent
+"
     toolchain
     # build.rs takes a set DOCFIT_RELEASE, even an empty one, as the version.
     if [ -n "$1" ]; then export DOCFIT_RELEASE="$1"; else unset DOCFIT_RELEASE; fi
@@ -110,8 +145,8 @@ build() {
         exit 1
     }
     cat >"$2/docfit.rb" <<FORMULA
-class Docfit < Formula
-  desc "Keeps a repo's documents each in its one home, within its budget"
+${audience}class Docfit < Formula
+  desc "$desc"
   homepage "$REPO"
   url "@URL@"
   sha256 "@SHA256@"
@@ -251,6 +286,11 @@ check-tag)
     check_tag "$2"
     exit 0
     ;;
+check-desc)
+    [ $# -eq 2 ] || usage
+    check_desc "$2"
+    exit 0
+    ;;
 build)
     [ $# -eq 3 ] || usage
     check_tag "$2"
@@ -273,6 +313,10 @@ dry)
     esac
     [ "$dev" = yes ] || {
         echo "release: $DIST/docfit --version says '$version', not X.Y.Z+<commits>.g<commit>[.dirty]" >&2
+        exit 1
+    }
+    grep -c '^# audience: agent$' "$DIST/docfit.rb" | grep -qx "$([ -f skills/docfit/SKILL.md ] && echo 1 || echo 0)" || {
+        echo "release: $DIST/docfit.rb's '# audience: agent' does not match skills/docfit/SKILL.md" >&2
         exit 1
     }
     echo "release: dry ok (docfit $version, universal, $DIST)"

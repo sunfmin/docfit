@@ -2,6 +2,7 @@
 name = "docfit"
 version = "0.1.0"
 edition = "2024"
+description = "Keeps each of a repo's documents in its one home and within its size budget"
 publish = false
 
 [workspace]
