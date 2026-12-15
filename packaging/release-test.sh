@@ -6,6 +6,9 @@
 # never gave a runner is run again, and no other red one; a failing gh poll is
 # tried again; what the tap published is checked; a tag the cut pushed
 # is gone from origin when it ends, and one origin already had on HEAD stays.
+# Its two parts, as factorium.toml's [cut] runs them: prepare builds and tags
+# nothing, publish builds nothing and takes only what prepare left; TERM leaves
+# a run that goes on or is green with its tag, else takes the tag away.
 # The formula's desc is Cargo.toml's description, and a bad one is refused
 # before anything is built; the formula is marked an agent's tool, with when
 # to reach for it (the skill's description), exactly when the repo holds its
@@ -47,11 +50,16 @@ cat >"$t/bin/curl" <<'EOF'
 prev=
 for a; do case "$prev" in -o) out=$a ;; esac; prev=$a; done
 cp "$FAKE/tap/docfit.tar.gz" "$out"
+[ "${TERM_IN:-}" != curl ] || { kill -TERM "$PPID"; exit 143; }
 EOF
 # The clock is $FAKE/clock: `sleep` moves it, `date +%s` reads it.
+# $TERM_IN names the stand-in in which TERM comes, curl, sleep or gh (as it is
+# asked for a run, which GitHub then never has): factorium sends it to every
+# process of the cut, so to the stand-in and the script both.
 cat >"$t/bin/sleep" <<'EOF'
 #!/bin/sh
 echo $(($(cat "$FAKE/clock") + $1)) >"$FAKE/clock"
+[ "${TERM_IN:-}" != sleep ] || { kill -TERM "$PPID"; exit 143; }
 EOF
 cat >"$t/bin/date" <<'EOF'
 #!/bin/sh
@@ -81,6 +89,7 @@ for jq; do :; done
 case "$1 $2" in
 "workflow run")
     echo "$*" >>"$FAKE/calls"
+    [ "${TERM_IN:-}" != gh ] || { kill -TERM "$PPID"; exit 143; }
     [ -n "$NO_RUN" ] || echo $(($(cat "$FAKE/n") + 1)) >"$FAKE/n"
     ;;
 "run list")
@@ -137,17 +146,18 @@ class Docfit < Formula
 end
 EOF
 }
-# run_cut <how the run ends>: the cut of v1.2.3, its gh calls in $t/calls.
-# Set LIMIT, NO_RUN, LOST, JOBS or AUTHORITY for it in a subshell: sh keeps a variable set
-# before a function call.
-run_cut() {
+# run_mode <mode> <how the run ends>: `release.sh <mode>` of v1.2.3, its gh
+# calls in $t/calls. Set LIMIT, NO_RUN, LOST, JOBS, AUTHORITY or TERM_IN for it
+# in a subshell: sh keeps a variable set before a function call.
+run_mode() {
     : >"$t/calls"
-    env PATH="$t/bin:$PATH" FAKE="$t" RUN_ENDS="$1" NO_RUN="${NO_RUN:-}" \
+    env PATH="$t/bin:$PATH" FAKE="$t" RUN_ENDS="$2" NO_RUN="${NO_RUN:-}" \
         LOST="${LOST:-0}" UNSTARTED="$UNSTARTED" JOBS="${JOBS-$RAN}" \
         AUTHORITY="${AUTHORITY:-Developer ID Application: T (ABCDE12345)}" \
-        RELEASE_POLL=1 RELEASE_WAIT_LIMIT="${LIMIT:-20}" \
-        packaging/release.sh cut v1.2.3 >"$t/out" 2>&1
+        TERM_IN="${TERM_IN:-}" RELEASE_POLL=1 RELEASE_WAIT_LIMIT="${LIMIT:-20}" \
+        packaging/release.sh "$1" v1.2.3 >"$t/out" 2>&1
 }
+run_cut() { run_mode cut "$1"; }
 fail() { echo "release-test: $*" >&2; cat "$t/calls" "$t/out" >&2; exit 1; }
 says() { grep -qF -- "$1" "$t/out" || fail "the cut does not say: $1"; }
 dispatched() {
@@ -240,6 +250,55 @@ publish 1.2.3
 if (AUTHORITY="Apple Development: T" run_cut "completed success"); then fail "another signature passes the cut"; fi
 says "not a universal binary signed with Developer ID Application"
 uncancelled
+untagged
+
+# prepare, [cut]'s step, builds, and neither tags nor runs the tap's workflow.
+rm -rf dist
+run_mode prepare "completed success" || fail "prepare fails"
+[ -x dist/docfit ] || fail "prepare built nothing"
+dispatched 0
+untagged
+
+# publish, its wait, builds nothing, and its limit counts from its own start,
+# however long ago prepare's was.
+rm -rf dist
+echo 9000 >"$t/clock"
+run_mode publish "completed success" || fail "publish fails after prepare"
+[ ! -e dist ] || fail "publish built"
+dispatched 1
+uncancelled
+untagged
+
+# terminated <how the run ends>: TERM ends a publish, which cancels nothing:
+# there is no time to.
+terminated() {
+    if run_mode publish "$1"; then fail "publish passes though TERM ended it"; fi
+    dispatched 1
+    uncancelled
+}
+# left: TERM left the run's tag on origin, and the publish said so; it is
+# taken away for what comes next.
+left() {
+    [ -n "$(tagged)" ] || fail "TERM took away the tag of a run that goes on or is green"
+    says "docfit v1.2.3 is left to its run, with its tag: https://github.com/sunfmin/homebrew-tap/actions/runs/$(cat "$t/n")"
+    git push -q origin :refs/tags/v1.2.3
+}
+(TERM_IN=sleep terminated "in_progress ")
+left
+(TERM_IN=curl terminated "completed success")
+left
+# After a run never given a runner, or before the first is there, nothing
+# would ever publish the tag.
+(LOST=1 TERM_IN=sleep terminated "completed success")
+untagged
+(TERM_IN=gh terminated "completed success")
+untagged
+
+# publish takes only what prepare left at this commit.
+git commit -q --allow-empty -m later
+if run_mode publish "completed success"; then fail "publish passes at a commit not prepared"; fi
+says "packaging/release.sh prepare v1.2.3"
+dispatched 0
 untagged
 
 # A tag origin has on HEAD is not the cut's to take away; one on another
