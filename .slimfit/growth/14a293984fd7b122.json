@@ -1,0 +1,10 @@
+{
+  "tree": "28890a0947eb665b3324d5e3bac8b601da9ba14f+d1fba762150c532c",
+  "lines": 74,
+  "serves": "docfit#189",
+  "considered": "repo.rs's git, fed and paths, at_last_change's ls-tree, and documents::check, reused for the other branches' paths; adr_numbers' own maximum, deleted for next_adr's",
+  "reviewer": "codex:01a27e78-3386-7f62-8680-3ce91a2d072f:default",
+  "author": "claude-code:99b5e3f7-7f76-523d-a254-6e1223451fb4:opus",
+  "cut": "In crates/docfit-service/src/repo.rs, reuse fed_under and paths to run offline `git ls-tree -r -z --name-only` once per distinct non-HEAD ref tip, skipping failed listings and retaining `.md` paths before deduplication. Git resolves each tip to its tree, so delete the cat-file pass, empty-tree hashing, diff-tree header parsing, and recursive batch retries.",
+  "answer": "Not made: a process per tip is too slow for a check every gate runs, whose help promises well under a second. Measured: git ls-tree per distinct tip took 4.5 s on factorium's 457 tips, 2.0 s on slimfit's 219 and 0.7 s on tide-xcode's 75; the one cat-file and one diff-tree take about 0.15 s on factorium's. The halving runs only when git stops at a tree it cannot read, which the issue requires to be passed over."
+}

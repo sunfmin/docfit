@@ -1,0 +1,7 @@
+{
+  "tree": "28890a0947eb665b3324d5e3bac8b601da9ba14f+d1fba762150c532c",
+  "picker": "codex:01a27e78-c340-7472-8e15-d9d0735341ab:default",
+  "author": "claude-code:99b5e3f7-7f76-523d-a254-6e1223451fb4:opus",
+  "none": "The visible tests exercise the listed behavior changes through exact number and fault assertions, local and remote refs, and recovery from a batch containing an unreadable tree.",
+  "added_lines": 84
+}
