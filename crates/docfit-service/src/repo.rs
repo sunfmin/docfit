@@ -16,6 +16,17 @@ fn git(dir: &Path, args: &[&str]) -> Result<Vec<u8>, Vec<Refusal>> {
 /// `git <args>` in `dir`, given `input` on stdin: its stdout, when it exits
 /// with one of `ok`.
 fn fed(dir: &Path, args: &[&str], input: Vec<u8>, ok: &[i32]) -> Result<Vec<u8>, Vec<Refusal>> {
+    fed_under(&[], dir, args, input, ok)
+}
+
+/// [`fed`], with `env` added to git's environment.
+fn fed_under(
+    env: &[(&str, &str)],
+    dir: &Path,
+    args: &[&str],
+    input: Vec<u8>,
+    ok: &[i32],
+) -> Result<Vec<u8>, Vec<Refusal>> {
     let cannot = |e: std::io::Error| {
         vec![refusal(
             &format!("cannot run git: {e}"),
@@ -26,6 +37,7 @@ fn fed(dir: &Path, args: &[&str], input: Vec<u8>, ok: &[i32]) -> Result<Vec<u8>,
         .arg("-C")
         .arg(dir)
         .args(args)
+        .envs(env.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -70,6 +82,59 @@ pub(crate) fn top(dir: &Path) -> Result<PathBuf, Vec<Refusal>> {
 /// Every path git tracks under `top`, from the top, in git's order.
 pub(crate) fn tracked(top: &Path) -> Result<Vec<String>, Vec<Refusal>> {
     Ok(paths(&git(top, &["ls-files", "-z"])?))
+}
+
+/// Every Markdown path at the tip of a local branch or a remote-tracking
+/// ref, but not of the branch checked out, whose files are the tree's own. It
+/// reads what the repo holds, with no network, and passes over what it cannot
+/// read.
+pub(crate) fn elsewhere(top: &Path) -> Vec<String> {
+    let format = "--format=%(HEAD)%(objectname)^{tree}";
+    let refs = git(top, &["for-each-ref", format, "refs/heads", "refs/remotes"]);
+    // `%(HEAD)` is `*` on the branch checked out, a space on any other.
+    let tips: Vec<String> = String::from_utf8_lossy(&refs.unwrap_or_default())
+        .lines()
+        .filter_map(|l| Some(l.strip_prefix(' ')?.to_string()))
+        .collect();
+    let trees = offline(top, &["cat-file", "--batch-check=%(objectname)"], &tips);
+    // A tip that is gone is answered `<tip> missing`. Many tips share a tree.
+    let trees: BTreeSet<&str> = trees.lines().filter(|t| !t.contains(' ')).collect();
+    // Each tree against the empty one: every path in it, in one call for all.
+    let empty = git(top, &["hash-object", "-t", "tree", "--stdin"]).unwrap_or_default();
+    let empty = String::from_utf8_lossy(&empty);
+    let pairs: Vec<String> = (trees.iter())
+        .map(|tree| format!("{} {tree}", empty.trim()))
+        .collect();
+    let list = "diff-tree --stdin -r -z --name-only --no-renames --no-commit-id -- *.md";
+    let list: Vec<&str> = list.split(' ').collect();
+    let mut found = paths(offline(top, &list, &pairs).as_bytes());
+    // Git writes each pair, then a newline, before the pair's first path.
+    for path in &mut found {
+        if let Some((pair, first)) = path.split_once('\n')
+            && pairs.iter().any(|p| p == pair)
+        {
+            *path = first.to_string();
+        }
+    }
+    found.sort_unstable();
+    found.dedup();
+    found
+}
+
+/// What `git <args>` answers on `lines`, fed on stdin, fetching nothing a
+/// partial clone lacks. Git stops at a line it cannot read: the lines are then
+/// halved, down to that one, which is passed over.
+fn offline(top: &Path, args: &[&str], lines: &[String]) -> String {
+    let input = lines.iter().flat_map(|l| l.bytes().chain(*b"\n"));
+    let env = [("GIT_NO_LAZY_FETCH", "1")];
+    match fed_under(&env, top, args, input.collect(), &[0]) {
+        Ok(out) => String::from_utf8_lossy(&out).into_owned(),
+        Err(_) if lines.len() < 2 => String::new(),
+        Err(_) => {
+            let (a, b) = lines.split_at(lines.len() / 2);
+            offline(top, args, a) + &offline(top, args, b)
+        }
+    }
 }
 
 /// The last `n` commits of HEAD's first-parent history, newest first, each

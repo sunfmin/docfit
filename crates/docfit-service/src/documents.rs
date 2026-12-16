@@ -312,29 +312,49 @@ pub(crate) fn check(config: &Config, files: &[String]) -> Answer {
             }
         }
     }
-    answer.faults.extend(adr_numbers(&answer.documents));
     answer
 }
 
-/// A fault for each ADR whose number an earlier one in path order already
-/// has: a citation `ADR <number>` would name both. An ADR whose file name
-/// starts with no digits has no number, and is not compared.
-fn adr_numbers(documents: &BTreeMap<String, Document>) -> Vec<Value> {
-    let numbered: Vec<(&String, u32)> = documents
+/// Each ADR of `documents` whose file name starts with digits, and the
+/// number they are; one that starts with none has no number.
+fn numbered(documents: &BTreeMap<String, Document>) -> impl Iterator<Item = (&String, u32)> {
+    documents
         .iter()
         .filter(|(_, d)| d.kind == Kind::Adr)
         .filter_map(|(f, _)| Some((f, crate::kind::adr_number(f)?)))
-        .collect();
-    let free = numbered.iter().map(|(_, n)| n + 1).max().unwrap_or(1);
+}
+
+/// The next free ADR number, as a file name starts with it: one past the
+/// highest of `documents` and of the ADRs `config` registers among the paths
+/// `elsewhere` answers, those other branches hold. `None`, and `elsewhere`
+/// not asked, when `config` registers no ADR.
+pub(crate) fn next_adr(
+    config: &Config,
+    documents: &BTreeMap<String, Document>,
+    elsewhere: impl FnOnce() -> Vec<String>,
+) -> Option<String> {
+    if !config.entries.iter().any(|e| e.kind == Kind::Adr) {
+        return None;
+    }
+    let others = check(config, &elsewhere()).documents;
+    let held = numbered(documents).chain(numbered(&others));
+    let highest = held.map(|(_, n)| n).max().unwrap_or(0);
+    Some(format!("{:0>4}", highest.saturating_add(1)))
+}
+
+/// A fault for each ADR whose number an earlier one in path order already
+/// has: a citation `ADR <number>` would name both. The fix names `free`,
+/// [`next_adr`]'s.
+pub(crate) fn adr_numbers(documents: &BTreeMap<String, Document>, free: &str) -> Vec<Value> {
     let mut first: BTreeMap<u32, &String> = BTreeMap::new();
     let mut faults = Vec::new();
-    for (file, number) in numbered {
+    for (file, number) in numbered(documents) {
         let Some(other) = first.get(&number) else {
             first.insert(number, file);
             continue;
         };
         let fix = format!(
-            "`{file}` and `{other}` share the ADR number {number:0>4}: renumber the later to land of them to the next free number, `{free:0>4}`, and update its citations (`ADR {number:0>4}` that mean it)"
+            "`{file}` and `{other}` share the ADR number {number:0>4}: renumber the later to land of them to the next free number, `{free}`, and update its citations (`ADR {number:0>4}` that mean it)"
         );
         let mut fault = fault(file, "adr_number", &[Kind::Adr], fix);
         fault["other"] = json!(other);

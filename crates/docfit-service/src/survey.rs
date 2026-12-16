@@ -99,6 +99,14 @@ impl Survey {
         })
     }
 
+    /// The next free ADR number ([`documents::next_adr`]), no branch of the
+    /// repo at `top` holding it.
+    pub(crate) fn next_adr(&self, top: &Path) -> Option<String> {
+        documents::next_adr(&self.config, &self.answer.documents, || {
+            repo::elsewhere(top)
+        })
+    }
+
     /// Every registered document read, measured and counted, and every file
     /// registered under no kind sized: git is asked once, for every pointer
     /// of them all, which it ignores.
@@ -170,11 +178,13 @@ impl Judged<'_> {
     }
 
     /// Every fault, in path order: the survey's that are not a stray's, the
-    /// budgets' against `baseline`, and the counts' (a `local_ref` naming
-    /// the refs on the lines the change adds, `added`).
+    /// budgets' against `baseline`, the ADRs' that share a number (the fix
+    /// naming `next_adr`, the survey's), and the counts' (a `local_ref`
+    /// naming the refs on the lines the change adds, `added`).
     pub(crate) fn faults(
         &self,
         baseline: Option<&Baseline>,
+        next_adr: Option<&str>,
         added: impl FnMut(&str) -> Option<BTreeSet<usize>>,
     ) -> Vec<Value> {
         let mut faults: Vec<Value> = self
@@ -184,6 +194,9 @@ impl Judged<'_> {
             .filter(|f| f["fault"] != "unregistered")
             .cloned()
             .collect();
+        if let Some(free) = next_adr {
+            faults.extend(documents::adr_numbers(&self.answer.documents, free));
+        }
         faults.extend(budget::check(&self.docs, &self.strays, baseline));
         faults.extend(refs::check(self.counted.refs, baseline, added));
         faults.extend(restates::check(&self.counted.restated, baseline));
