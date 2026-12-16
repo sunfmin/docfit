@@ -65,8 +65,9 @@ cat >"$t/bin/date" <<'EOF'
 #!/bin/sh
 cat "$FAKE/clock"
 EOF
-# gh: `workflow run` makes run <n+1>, unless $NO_RUN is set, which `run view`
-# reports as $RUN_ENDS, its jobs being $JOBS; but the cut's first $LOST runs
+# gh: `workflow run` makes run <n+1>, unless $NO_RUN is set, and fails though
+# it made it when $UNANSWERED is; `run view` reports
+# it as $RUN_ENDS, its jobs being $JOBS; but the cut's first $LOST runs
 # end in failure, GitHub having given their job no runner. After a dispatch,
 # `run list`, `run view` and the read of a run's jobs first fail as many times
 # as $FAKE/fail-list, fail-view and fail-jobs say; `gh api` prints the error's
@@ -91,6 +92,7 @@ case "$1 $2" in
     echo "$*" >>"$FAKE/calls"
     [ "${TERM_IN:-}" != gh ] || { kill -TERM "$PPID"; exit 143; }
     [ -n "$NO_RUN" ] || echo $(($(cat "$FAKE/n") + 1)) >"$FAKE/n"
+    [ -z "${UNANSWERED:-}" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
     ;;
 "run list")
     [ ! -s "$FAKE/calls" ] || flaky list
@@ -147,14 +149,14 @@ end
 EOF
 }
 # run_mode <mode> <how the run ends>: `release.sh <mode>` of v1.2.3, its gh
-# calls in $t/calls. Set LIMIT, NO_RUN, LOST, JOBS, AUTHORITY or TERM_IN for it
+# calls in $t/calls. Set LIMIT, NO_RUN, LOST, JOBS, AUTHORITY, UNANSWERED or TERM_IN for it
 # in a subshell: sh keeps a variable set before a function call.
 run_mode() {
     : >"$t/calls"
     env PATH="$t/bin:$PATH" FAKE="$t" RUN_ENDS="$2" NO_RUN="${NO_RUN:-}" \
         LOST="${LOST:-0}" UNSTARTED="$UNSTARTED" JOBS="${JOBS-$RAN}" \
         AUTHORITY="${AUTHORITY:-Developer ID Application: T (ABCDE12345)}" \
-        TERM_IN="${TERM_IN:-}" RELEASE_POLL=1 RELEASE_WAIT_LIMIT="${LIMIT:-20}" \
+        TERM_IN="${TERM_IN:-}" UNANSWERED="${UNANSWERED:-}" RELEASE_POLL=1 RELEASE_WAIT_LIMIT="${LIMIT:-20}" \
         packaging/release.sh "$1" v1.2.3 >"$t/out" 2>&1
 }
 run_cut() { run_mode cut "$1"; }
@@ -226,6 +228,11 @@ untagged
 if (NO_RUN=yes LIMIT=0 run_cut "queued "); then fail "a cut without a run passes"; fi
 says "no release.yml run of docfit v1.2.3"
 uncancelled
+untagged
+
+# The dispatch fails, but GitHub made the run: it is cancelled all the same.
+if (UNANSWERED=yes run_cut "queued "); then fail "a cut whose dispatch failed passes"; fi
+grep -qx "run cancel $(cat "$t/n") tag:there" "$t/calls" || fail "the run of a dispatch that failed was not cancelled"
 untagged
 
 # A failing poll is no verdict on the run: gh is asked again.
