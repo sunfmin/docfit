@@ -125,6 +125,113 @@ fn two_adrs_with_one_number_are_red_and_distinct_numbers_pass() {
     assert_eq!(code, 0, "{answer}");
 }
 
+/// A repo registering `docs/adr/*.md`, its one commit on `main` holding
+/// `files`, and another local branch, `other`, whose one ADR is `elsewhere`.
+fn beside(files: &[(&str, &str)], elsewhere: &str) -> tempfile::TempDir {
+    let toml = "[documents]\n\"docs/adr/*.md\" = \"adr\"\n";
+    let dir = repo(&[&[("docfit.toml", toml)], files].concat());
+    let top = dir.path();
+    commit(top);
+    git(top, &["branch", "-M", "main"]);
+    git(top, &["switch", "-qc", "other"]);
+    git(top, &["rm", "-qr", "docs/adr"]);
+    std::fs::create_dir_all(top.join("docs/adr")).unwrap();
+    std::fs::write(top.join(elsewhere), "# o\n").unwrap();
+    git(top, &["add", "-A"]);
+    commit(top);
+    git(top, &["switch", "-q", "main"]);
+    dir
+}
+
+fn commit(dir: &Path) {
+    let who = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+    git(dir, &[&who[..], &["commit", "-qm", "c"]].concat());
+}
+
+const TWICE: [(&str, &str); 2] = [
+    ("docs/adr/0001-a.md", "# a\n"),
+    ("docs/adr/0001-b.md", "# b\n"),
+];
+
+#[test]
+fn the_next_free_adr_number_is_one_no_other_branch_holds() {
+    let dir = beside(&TWICE, "docs/adr/0002-other.md");
+    let top = dir.path();
+    let says = |free: &str| {
+        let (code, answer) = check(top);
+        assert_eq!(code, 1, "{answer}");
+        let fix = answer["faults"][0]["fix"].as_str().unwrap();
+        assert!(fix.contains(&format!("`{free}`")), "{fix}");
+        assert_eq!(answer["next_adr"], free, "{answer}");
+    };
+    says("0003");
+
+    // A remote-tracking ref holds its numbers as a local branch does.
+    git(top, &["update-ref", "refs/remotes/origin/x", "other"]);
+    git(top, &["branch", "-qD", "other"]);
+    says("0003");
+
+    // The branch checked out holds what the tree checked does, no more.
+    git(top, &["update-ref", "-d", "refs/remotes/origin/x"]);
+    std::fs::write(top.join("docs/adr/0002-gone.md"), "# g\n").unwrap();
+    git(top, &["add", "-A"]);
+    commit(top);
+    git(top, &["rm", "-q", "docs/adr/0002-gone.md"]);
+    says("0002");
+}
+
+#[test]
+fn another_branchs_adr_of_the_same_number_is_green() {
+    let files = [("docs/adr/0002-mine.md", "# m\n")];
+    let dir = beside(&files, "docs/adr/0002-other.md");
+    let (code, answer) = check(dir.path());
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(answer["next_adr"], "0003", "{answer}");
+}
+
+#[test]
+fn a_ref_git_cannot_read_is_passed_over() {
+    let dir = beside(&TWICE, "docs/adr/0002-other.md");
+    let top = dir.path();
+    let id = |rev: &str| {
+        let out = isolated(Command::new("git"), top)
+            .args(["rev-parse", rev])
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    let lose = |id: &str| {
+        std::fs::remove_file(top.join(".git/objects").join(&id[..2]).join(&id[2..])).unwrap();
+    };
+    // `lost` holds 0009 in a directory whose tree is gone, and `none` names
+    // a commit that is gone; `other` is still read.
+    let other = id("other");
+    git(top, &["switch", "-qc", "lost"]);
+    std::fs::write(top.join("docs/adr/0009-lost.md"), "# l\n").unwrap();
+    git(top, &["add", "-A"]);
+    commit(top);
+    lose(&id("lost:docs/adr"));
+    git(top, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+    git(top, &["rm", "-q", "--cached", "docs/adr/0009-lost.md"]);
+    std::fs::write(
+        top.join(".git/refs/heads/none"),
+        format!("{}\n", "1".repeat(other.len())),
+    )
+    .unwrap();
+    std::fs::write(top.join(".git/refs/heads/torn"), "not an id\n").unwrap();
+    let (code, answer) = check(top);
+    assert_eq!(code, 1, "{answer}");
+    assert_eq!(answer["next_adr"], "0003", "{answer}");
+}
+
+#[test]
+fn a_repo_that_registers_no_adr_has_no_next_number() {
+    let dir = repo(&[("docfit.toml", README_ONLY), ("README.md", "r\n")]);
+    let (code, answer) = check(dir.path());
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(answer["next_adr"], Value::Null, "{answer}");
+}
+
 #[test]
 fn an_unknown_kind_is_refused_with_the_kinds_listed() {
     let toml =

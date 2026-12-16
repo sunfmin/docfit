@@ -63,6 +63,12 @@ fn help_is_the_manual() {
         check.contains("Every repo ignores `.slimfit/**`, `.truefit/**`, the fits' own records"),
         "{check}"
     );
+    assert!(
+        out.contains("take its number from `next_adr`")
+            && check.contains("any other local branch or remote-tracking ref")
+            && check.contains("Read it before you write an ADR"),
+        "{check}"
+    );
     let (_, init) = docfit(&["init", "--help"]);
     assert!(
         init.contains("with one of `src`, `tests`, `test`, `fixtures`, `testdata`, `__fixtures__` as a directory"),
