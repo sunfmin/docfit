@@ -74,6 +74,8 @@ fn every_markdown_file_registered_under_a_kind_is_green() {
     assert_eq!(answer["documents"]["docs/agents/a.md"], "agent");
     assert_eq!(answer["documents"]["README.md"], "readme");
     assert!(answer["next"].is_string());
+    // A repo that registers no ADR has no next number.
+    assert_eq!(answer["next_adr"], Value::Null, "{answer}");
 }
 
 #[test]
@@ -157,42 +159,32 @@ const TWICE: [(&str, &str); 2] = [
 fn the_next_free_adr_number_is_one_no_other_branch_holds() {
     let dir = beside(&TWICE, "docs/adr/0002-other.md");
     let top = dir.path();
-    let says = |free: &str| {
+    let says = |step: &str, free: &str| {
         let (code, answer) = check(top);
-        assert_eq!(code, 1, "{answer}");
+        assert_eq!(code, 1, "{step}: {answer}");
         let fix = answer["faults"][0]["fix"].as_str().unwrap();
-        assert!(fix.contains(&format!("`{free}`")), "{fix}");
-        assert_eq!(answer["next_adr"], free, "{answer}");
+        assert!(fix.contains(&format!("`{free}`")), "{step}: {fix}");
+        assert_eq!(answer["next_adr"], free, "{step}: {answer}");
     };
-    says("0003");
+    says("another local branch", "0003");
 
-    // A remote-tracking ref holds its numbers as a local branch does.
-    git(top, &["update-ref", "refs/remotes/origin/x", "other"]);
-    git(top, &["branch", "-qD", "other"]);
-    says("0003");
-
-    // The branch checked out holds what the tree checked does, no more.
-    git(top, &["update-ref", "-d", "refs/remotes/origin/x"]);
-    std::fs::write(top.join("docs/adr/0002-gone.md"), "# g\n").unwrap();
+    // Another branch's ADR of the same number is no fault.
+    let b = top.join("docs/adr/0001-b.md");
+    let mine = top.join("docs/adr/0002-b.md");
+    std::fs::rename(&b, &mine).unwrap();
     git(top, &["add", "-A"]);
-    commit(top);
-    git(top, &["rm", "-q", "docs/adr/0002-gone.md"]);
-    says("0002");
-}
+    let (code, answer) = check(top);
+    assert_eq!(code, 0, "same number as another branch: {answer}");
+    assert_eq!(
+        answer["next_adr"], "0003",
+        "same number as another branch: {answer}"
+    );
+    std::fs::rename(&mine, &b).unwrap();
+    git(top, &["add", "-A"]);
 
-#[test]
-fn another_branchs_adr_of_the_same_number_is_green() {
-    let files = [("docs/adr/0002-mine.md", "# m\n")];
-    let dir = beside(&files, "docs/adr/0002-other.md");
-    let (code, answer) = check(dir.path());
-    assert_eq!(code, 0, "{answer}");
-    assert_eq!(answer["next_adr"], "0003", "{answer}");
-}
-
-#[test]
-fn a_ref_git_cannot_read_is_passed_over() {
-    let dir = beside(&TWICE, "docs/adr/0002-other.md");
-    let top = dir.path();
+    // A ref git cannot read is passed over: `lost` holds 0009 in a directory
+    // whose tree is gone, `none` names a commit that is gone, and `torn` is
+    // no id; `other` is still read.
     let id = |rev: &str| {
         let out = isolated(Command::new("git"), top)
             .args(["rev-parse", rev])
@@ -200,17 +192,13 @@ fn a_ref_git_cannot_read_is_passed_over() {
             .unwrap();
         String::from_utf8(out.stdout).unwrap().trim().to_string()
     };
-    let lose = |id: &str| {
-        std::fs::remove_file(top.join(".git/objects").join(&id[..2]).join(&id[2..])).unwrap();
-    };
-    // `lost` holds 0009 in a directory whose tree is gone, and `none` names
-    // a commit that is gone; `other` is still read.
     let other = id("other");
     git(top, &["switch", "-qc", "lost"]);
     std::fs::write(top.join("docs/adr/0009-lost.md"), "# l\n").unwrap();
     git(top, &["add", "-A"]);
     commit(top);
-    lose(&id("lost:docs/adr"));
+    let tree = id("lost:docs/adr");
+    std::fs::remove_file(top.join(".git/objects").join(&tree[..2]).join(&tree[2..])).unwrap();
     git(top, &["symbolic-ref", "HEAD", "refs/heads/main"]);
     git(top, &["rm", "-q", "--cached", "docs/adr/0009-lost.md"]);
     std::fs::write(
@@ -219,17 +207,21 @@ fn a_ref_git_cannot_read_is_passed_over() {
     )
     .unwrap();
     std::fs::write(top.join(".git/refs/heads/torn"), "not an id\n").unwrap();
-    let (code, answer) = check(top);
-    assert_eq!(code, 1, "{answer}");
-    assert_eq!(answer["next_adr"], "0003", "{answer}");
-}
+    says("refs git cannot read", "0003");
+    std::fs::remove_file(top.join("docs/adr/0009-lost.md")).unwrap();
 
-#[test]
-fn a_repo_that_registers_no_adr_has_no_next_number() {
-    let dir = repo(&[("docfit.toml", README_ONLY), ("README.md", "r\n")]);
-    let (code, answer) = check(dir.path());
-    assert_eq!(code, 0, "{answer}");
-    assert_eq!(answer["next_adr"], Value::Null, "{answer}");
+    // A remote-tracking ref holds its numbers as a local branch does.
+    git(top, &["update-ref", "refs/remotes/origin/x", "other"]);
+    git(top, &["branch", "-qD", "other"]);
+    says("a remote-tracking ref", "0003");
+
+    // The branch checked out holds what the tree checked does, no more.
+    git(top, &["update-ref", "-d", "refs/remotes/origin/x"]);
+    std::fs::write(top.join("docs/adr/0002-gone.md"), "# g\n").unwrap();
+    git(top, &["add", "-A"]);
+    commit(top);
+    git(top, &["rm", "-q", "docs/adr/0002-gone.md"]);
+    says("the branch checked out", "0002");
 }
 
 #[test]

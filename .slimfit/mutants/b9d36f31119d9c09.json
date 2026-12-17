@@ -1,0 +1,29 @@
+{
+  "tree": "89400e9a9fae0fd310cbbe6ed5117978edfe9069+abff62b1a6d8b12c",
+  "picker": "codex:01a28487-ee4d-79b1-9903-3597e7a1ef40:default",
+  "author": "claude-code:cae3fe32-fd1c-55ee-a63c-dd711aa53db9:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/docfit-service/src/repo.rs:132:19: replace match guard lines.len() < 2 with true in offline",
+        "why": "The merged unreadable-ref case checks the exit code and ADR suggestion, so it can miss a change in how multiline Git errors are reported.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/docfit-service/src/repo.rs:53:23: replace match guard ok.contains(&code) with true in fed_under",
+        "why": "Accepting a failed Git command can look like skipping an unreadable ref when the command emits no usable paths and the healthy ref still holds 0002.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "tests/check.rs:184: another_branchs_adr_of_the_same_number_is_green",
+      "tests/check.rs:193: a_ref_git_cannot_read_is_passed_over",
+      "tests/check.rs:228: a_repo_that_registers_no_adr_has_no_next_number"
+    ]
+  },
+  "added_lines": 0
+}

@@ -2,8 +2,8 @@
   "suites": {
     "rust": {
       "prod_lines": 3650,
-      "test_lines": 3552,
-      "tests": 118,
+      "test_lines": 3542,
+      "tests": 115,
       "failures": 0,
       "test_seconds": 0.009,
       "covered_lines": 2657,
@@ -59,12 +59,6 @@
       "test": "docfit::check::a_backticked_name_with_a_slash_points_only_into_what_git_tracks_at_its_first_segment",
       "hash": "b027508573e20613",
       "reason": "its assertions (names whose first segment git does not track are no pointer, relative paths from docs/agents) are not in the git-ignore test, which asserts only ignored paths and three typos; merging the readmes would put two behaviours in one list of faults"
-    },
-    {
-      "suite": "rust",
-      "test": "docfit::check::every_markdown_file_registered_under_a_kind_is_green",
-      "hash": "d7c823f4eabbc28a",
-      "reason": "it checks a green check's documents map for a glob-registered tree; the skill-budget test asserts only the 6144 limit on a SKILL.md, none of these"
     },
     {
       "suite": "rust",
@@ -203,6 +197,12 @@
       "test": "docfit::check::at_its_budget_exactly_is_within_it",
       "hash": "9307650c708f1794",
       "reason": "It asserts boundaries the baseline test does not: of two paragraphs of equal length the first is reported (line 1), an over-budget fix with no baseline reads '(it is 17): ', and a file shrunk to its byte budget exactly drops bytes from the baseline while its paragraph stays held. The other test starts from a stale baseline holding a 'line' key and asserts that key is dropped and the paragraph limit 5; folding this test's no-baseline start into that setup changes what each checks."
+    },
+    {
+      "suite": "rust",
+      "test": "docfit::check::every_markdown_file_registered_under_a_kind_is_green",
+      "hash": "de3097e1e8f30fa2",
+      "reason": "it checks a green check's documents map for a glob-registered tree and that a repo registering no ADR has no next_adr; the skill-budget test asserts only the 6144 limit on a SKILL.md, none of these"
     }
   ],
   "kept_files": [
@@ -242,7 +242,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 2,
-      "test_seconds": 15.569
+      "test_seconds": 15.065
     }
   }
 }
