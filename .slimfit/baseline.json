@@ -229,6 +229,14 @@
       "commits_90d": 9,
       "commits_total": 9,
       "reason": "deep already: split, place, longest, quotes and evidence hide ten private detectors (tokens, prose, quoted, issues, measures, decision, pointer, links, sentences, named) behind one Paragraph type and the Home table; tests reach it only through the binary; its 90-day churn is features each adding one detector (where, homes, restates, measurement, ADR numbers), not fixes to one seam; moving measures/UNITS or quoted into measurements.rs/restates.rs would split the one detector where and check share, moving lines without deepening anything"
+    },
+    {
+      "suite": "rust",
+      "file": "src/lib.rs",
+      "prod_lines": 171,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep enough: lib.rs is the manual's one home (clap's Cli/Cmd doc comments, the topics) plus answer(), which maps each Cmd to a docfit_service::Request and has handle answer it; all reading and judging is behind handle. Its 171 prod lines are mostly clap attributes and its churn in 90 days is manual edits, the move of the effect code into docfit-service, and next_adr's help. Splitting it would part each command's help from its variant or add pass-throughs."
     }
   ],
   "kept_levels": [
