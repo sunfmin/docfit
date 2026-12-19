@@ -1,0 +1,21 @@
+{
+  "tree": "5075682e83ce2977150a714d99208c0fde741b57+d1fba762150c532c",
+  "picker": "codex:01a28ed9-2ae7-77f1-b135-f384517e0317:default",
+  "author": "claude-code:4a1e6b61-40b1-5880-8072-5c4d069c3fdb:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/docfit-service/src/repo.rs:53:23: replace match guard ok.contains(&code) with true in fed_under",
+        "why": "The merged test expects an unreadable ref to leave the next number unchanged, which may also happen if Git failures are silently accepted.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "tests/check.rs:100: two_adrs_with_one_number_are_red_and_distinct_numbers_pass"
+    ]
+  },
+  "added_lines": 0
+}

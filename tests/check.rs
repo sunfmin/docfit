@@ -96,37 +96,6 @@ fn a_file_registered_under_two_kinds_is_red() {
     );
 }
 
-#[test]
-fn two_adrs_with_one_number_are_red_and_distinct_numbers_pass() {
-    let toml = "[documents]\n\"docs/adr/*.md\" = \"adr\"\n";
-    let dir = repo(&[
-        ("docfit.toml", toml),
-        ("docs/adr/0005-admin-permissions.md", "# a\n"),
-        ("docs/adr/0005-html-rule.md", "# b\n"),
-        ("docs/adr/0007-later.md", "# c\n"),
-        ("docs/adr/template.md", "# t\n"),
-    ]);
-    let (code, answer) = check(dir.path());
-    assert_eq!(code, 1, "{answer}");
-    let faults = answer["faults"].as_array().unwrap();
-    assert_eq!(faults.len(), 1, "{answer}");
-    assert_eq!(faults[0]["fault"], "adr_number");
-    assert_eq!(faults[0]["file"], "docs/adr/0005-html-rule.md");
-    assert_eq!(faults[0]["other"], "docs/adr/0005-admin-permissions.md");
-    let fix = faults[0]["fix"].as_str().unwrap();
-    assert!(fix.contains("`0008`"), "{fix}");
-    assert!(fix.contains("docs/adr/0005-admin-permissions.md"), "{fix}");
-
-    std::fs::rename(
-        dir.path().join("docs/adr/0005-html-rule.md"),
-        dir.path().join("docs/adr/0008-html-rule.md"),
-    )
-    .unwrap();
-    git(dir.path(), &["add", "-A"]);
-    let (code, answer) = check(dir.path());
-    assert_eq!(code, 0, "{answer}");
-}
-
 /// A repo registering `docs/adr/*.md`, its one commit on `main` holding
 /// `files`, and another local branch, `other`, whose one ADR is `elsewhere`.
 fn beside(files: &[(&str, &str)], elsewhere: &str) -> tempfile::TempDir {
@@ -150,14 +119,15 @@ fn commit(dir: &Path) {
     git(dir, &[&who[..], &["commit", "-qm", "c"]].concat());
 }
 
-const TWICE: [(&str, &str); 2] = [
+const TWICE: [(&str, &str); 3] = [
     ("docs/adr/0001-a.md", "# a\n"),
     ("docs/adr/0001-b.md", "# b\n"),
+    ("docs/adr/template.md", "# t\n"),
 ];
 
 #[test]
 fn the_next_free_adr_number_is_one_no_other_branch_holds() {
-    let dir = beside(&TWICE, "docs/adr/0002-other.md");
+    let dir = beside(&TWICE, "docs/adr/0007-other.md");
     let top = dir.path();
     let says = |step: &str, free: &str| {
         let (code, answer) = check(top);
@@ -166,17 +136,28 @@ fn the_next_free_adr_number_is_one_no_other_branch_holds() {
         assert!(fix.contains(&format!("`{free}`")), "{step}: {fix}");
         assert_eq!(answer["next_adr"], free, "{step}: {answer}");
     };
-    says("another local branch", "0003");
+    says("another local branch", "0008");
+    // The later in path order is the fault, naming the earlier; a file whose
+    // name starts with no number has none to share. The free number is one
+    // past the highest held, not past how many there are.
+    let (_, answer) = check(top);
+    let faults = answer["faults"].as_array().unwrap();
+    assert_eq!(faults.len(), 1, "{answer}");
+    assert_eq!(faults[0]["fault"], "adr_number");
+    assert_eq!(faults[0]["file"], "docs/adr/0001-b.md");
+    assert_eq!(faults[0]["other"], "docs/adr/0001-a.md");
+    let fix = faults[0]["fix"].as_str().unwrap();
+    assert!(fix.contains("docs/adr/0001-a.md"), "{fix}");
 
     // Another branch's ADR of the same number is no fault.
     let b = top.join("docs/adr/0001-b.md");
-    let mine = top.join("docs/adr/0002-b.md");
+    let mine = top.join("docs/adr/0007-b.md");
     std::fs::rename(&b, &mine).unwrap();
     git(top, &["add", "-A"]);
     let (code, answer) = check(top);
     assert_eq!(code, 0, "same number as another branch: {answer}");
     assert_eq!(
-        answer["next_adr"], "0003",
+        answer["next_adr"], "0008",
         "same number as another branch: {answer}"
     );
     std::fs::rename(&mine, &b).unwrap();
@@ -207,13 +188,13 @@ fn the_next_free_adr_number_is_one_no_other_branch_holds() {
     )
     .unwrap();
     std::fs::write(top.join(".git/refs/heads/torn"), "not an id\n").unwrap();
-    says("refs git cannot read", "0003");
+    says("refs git cannot read", "0008");
     std::fs::remove_file(top.join("docs/adr/0009-lost.md")).unwrap();
 
     // A remote-tracking ref holds its numbers as a local branch does.
     git(top, &["update-ref", "refs/remotes/origin/x", "other"]);
     git(top, &["branch", "-qD", "other"]);
-    says("a remote-tracking ref", "0003");
+    says("a remote-tracking ref", "0008");
 
     // The branch checked out holds what the tree checked does, no more.
     git(top, &["update-ref", "-d", "refs/remotes/origin/x"]);
