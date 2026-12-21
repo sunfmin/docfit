@@ -2,9 +2,9 @@
 # Checks `release.sh cut` without building or publishing (gate.sh runs it):
 # cargo, rustup, lipo, codesign, curl and gh are faked, origin is a bare repo
 # here. A run unfinished when the cut ends is cancelled before its tag goes; a
-# run that completed, or was there before the dispatch, never is; a run GitHub
-# never gave a runner is run again, and no other red one; a failing gh poll is
-# tried again; what the tap published is checked; a tag the cut pushed
+# run that completed, or was there before the dispatch, never is; a run with a
+# job GitHub never gave a runner, and none that ran and failed, is run again,
+# and no other red one; a failing gh poll is tried again; what the tap published is checked; a tag the cut pushed
 # is gone from origin when it ends, and one origin already had on HEAD stays.
 # Its two parts, as factorium.toml's [cut] runs them: prepare builds and tags
 # nothing, publish builds nothing and takes only what prepare left; TERM leaves
@@ -68,7 +68,7 @@ EOF
 # gh: `workflow run` makes run <n+1>, unless $NO_RUN is set, and fails though
 # it made it when $UNANSWERED is; `run view` reports
 # it as $RUN_ENDS, its jobs being $JOBS; but the cut's first $LOST runs
-# end in failure, GitHub having given their job no runner. After a dispatch,
+# end in failure, their jobs being $LOST_JOBS. After a dispatch,
 # `run list`, `run view` and the read of a run's jobs first fail as many times
 # as $FAKE/fail-list, fail-view and fail-jobs say; `gh api` prints the error's
 # body on stdout then, --jq not applied. `run cancel` is logged with whether
@@ -106,7 +106,7 @@ case "$1 $2" in
     ;;
 "api repos/sunfmin/homebrew-tap/actions/runs/$(cat "$FAKE/n")/jobs")
     flaky jobs
-    if lost; then JOBS=$UNSTARTED; fi
+    if lost; then JOBS=$LOST_JOBS; fi
     answer "{\"jobs\": [$JOBS]}"
     ;;
 "api repos/sunfmin/homebrew-tap/check-runs/90/annotations")
@@ -115,6 +115,7 @@ case "$1 $2" in
 "api repos/sunfmin/homebrew-tap/check-runs/91/annotations")
     answer '[{"annotation_level": "failure", "message": "Process completed with exit code 1."}]'
     ;;
+"api repos/sunfmin/homebrew-tap/check-runs/9"[23]"/annotations") answer '[]' ;;
 "run cancel")
     there=$(git ls-remote "$FAKE/origin.git" refs/tags/v1.2.3)
     echo "run cancel $3 tag:${there:+there}" >>"$FAKE/calls"
@@ -131,9 +132,12 @@ git add . && git commit -q -m one
 git remote add origin "$t/origin.git"
 echo 0 >"$t/n"
 echo 1000 >"$t/clock"
-# A run's job as GitHub's API says it: one never given a runner, and one that ran.
-UNSTARTED='{"id": 90, "runner_id": 0, "steps": []}'
-RAN='{"id": 91, "runner_id": 7, "steps": [{"name": "Build"}]}'
+# A run's job as GitHub's API says it: one never given a runner, one that ran
+# and failed, one that ran green, and one skipped.
+UNSTARTED='{"id": 90, "conclusion": "cancelled", "runner_id": 0, "steps": []}'
+RAN='{"id": 91, "conclusion": "failure", "runner_id": 7, "steps": [{"name": "Build"}]}'
+GREEN='{"id": 92, "conclusion": "success", "runner_id": 7, "steps": [{"name": "Test"}]}'
+SKIPPED='{"id": 93, "conclusion": "skipped", "runner_id": null, "steps": []}'
 
 # publish <version> [sha256]: the tap's formula at <version>, naming its
 # archive at its own sha256 or the one given.
@@ -149,12 +153,12 @@ end
 EOF
 }
 # run_mode <mode> <how the run ends>: `release.sh <mode>` of v1.2.3, its gh
-# calls in $t/calls. Set LIMIT, NO_RUN, LOST, JOBS, AUTHORITY, UNANSWERED or TERM_IN for it
+# calls in $t/calls. Set LIMIT, NO_RUN, LOST, LOST_JOBS, JOBS, AUTHORITY, UNANSWERED or TERM_IN for it
 # in a subshell: sh keeps a variable set before a function call.
 run_mode() {
     : >"$t/calls"
     env PATH="$t/bin:$PATH" FAKE="$t" RUN_ENDS="$2" NO_RUN="${NO_RUN:-}" \
-        LOST="${LOST:-0}" UNSTARTED="$UNSTARTED" JOBS="${JOBS-$RAN}" \
+        LOST="${LOST:-0}" LOST_JOBS="${LOST_JOBS:-$UNSTARTED}" JOBS="${JOBS-$RAN}" \
         AUTHORITY="${AUTHORITY:-Developer ID Application: T (ABCDE12345)}" \
         TERM_IN="${TERM_IN:-}" UNANSWERED="${UNANSWERED:-}" RELEASE_POLL=1 RELEASE_WAIT_LIMIT="${LIMIT:-20}" \
         packaging/release.sh "$1" v1.2.3 >"$t/out" 2>&1
@@ -194,6 +198,24 @@ says "failure: The job was not acquired by Runner"
 dispatched 3
 uncancelled
 untagged
+
+# So is a run whose macOS job alone had no runner, beside jobs that ran green
+# or were skipped.
+(LOST=1 LOST_JOBS="$GREEN, $SKIPPED, $UNSTARTED" run_cut "completed success") ||
+    fail "a run whose macOS job alone had no runner fails the cut"
+says "failure: The job was not acquired by Runner"
+dispatched 2
+uncancelled
+untagged
+
+# A run with a job that ran and failed is not run again, whatever another job
+# lacked; nor is one none of whose jobs waited for a runner.
+for jobs in "$RAN, $SKIPPED, $UNSTARTED" "$SKIPPED"; do
+    if (LOST=1 LOST_JOBS=$jobs run_cut "completed success"); then fail "a run that failed with these jobs passes the cut: $jobs"; fi
+    dispatched 1
+    uncancelled
+    untagged
+done
 
 # A run cancelled in the queue was stopped by someone, and one without a job
 # is a broken workflow: neither is run again.
