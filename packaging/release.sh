@@ -178,11 +178,23 @@ build() {
 class Docfit < Formula
 ${marks}  desc "$desc"
   homepage "$REPO"
-  url "@URL@"
-  sha256 "@SHA256@"
   version "$version"
 
-  depends_on :macos
+  on_macos do
+    url "@URL@"
+    sha256 "@SHA256@"
+  end
+
+  on_linux do
+    on_arm do
+      url "https://github.com/sunfmin/homebrew-tap/releases/download/docfit-v$version/docfit-$version-linux-arm64.tar.gz"
+      sha256 "@FIT_ARM64_SHA256@"
+    end
+    on_intel do
+      url "https://github.com/sunfmin/homebrew-tap/releases/download/docfit-v$version/docfit-$version-linux-x86_64.tar.gz"
+      sha256 "@FIT_X86_64_SHA256@"
+    end
+  end
 
   def install
     bin.install "docfit"
@@ -398,8 +410,9 @@ publish() {
         echo "release: $TAP's Formula/docfit.rb is not docfit $version after run $run" >&2
         exit 1
     }
-    url=$(sed -n 's/^  url "\(.*\)"$/\1/p' "$formula")
-    want=$(sed -n 's/^  sha256 "\(.*\)"$/\1/p' "$formula")
+    # The signed macOS archive is first. Linux follows in its own block.
+    url=$(sed -n 's/^ *url "\(.*\)"$/\1/p' "$formula" | head -n1)
+    want=$(sed -n 's/^ *sha256 "\(.*\)"$/\1/p' "$formula" | head -n1)
     curl -fsSL --retry 3 -o "$published/docfit.tar.gz" "$url"
     got=$(shasum -a 256 "$published/docfit.tar.gz" | cut -d' ' -f1)
     [ "$got" = "$want" ] || {
