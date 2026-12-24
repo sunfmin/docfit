@@ -84,41 +84,128 @@ pub(crate) fn tracked(top: &Path) -> Result<Vec<String>, Vec<Refusal>> {
     Ok(paths(&git(top, &["ls-files", "-z"])?))
 }
 
-/// Every Markdown path at the tip of a local branch or a remote-tracking
+/// The Markdown paths at the tip of each local branch and remote-tracking
 /// ref, but not of the branch checked out, whose files are the tree's own. It
 /// reads what the repo holds, with no network, and passes over what it cannot
 /// read.
-pub(crate) fn elsewhere(top: &Path) -> Vec<String> {
-    let format = "--format=%(HEAD)%(objectname)^{tree}";
-    let refs = git(top, &["for-each-ref", format, "refs/heads", "refs/remotes"]);
-    // `%(HEAD)` is `*` on the branch checked out, a space on any other.
-    let tips: Vec<String> = String::from_utf8_lossy(&refs.unwrap_or_default())
-        .lines()
-        .filter_map(|l| Some(l.strip_prefix(' ')?.to_string()))
-        .collect();
-    let trees = offline(top, &["cat-file", "--batch-check=%(objectname)"], &tips);
-    // A tip that is gone is answered `<tip> missing`. Many tips share a tree.
-    let trees: BTreeSet<&str> = trees.lines().filter(|t| !t.contains(' ')).collect();
-    // Each tree against the empty one: every path in it, in one call for all.
-    let empty = git(top, &["hash-object", "-t", "tree", "--stdin"]).unwrap_or_default();
-    let empty = String::from_utf8_lossy(&empty);
-    let pairs: Vec<String> = (trees.iter())
-        .map(|tree| format!("{} {tree}", empty.trim()))
-        .collect();
-    let list = "diff-tree --stdin -r -z --name-only --no-renames --no-commit-id -- *.md";
-    let list: Vec<&str> = list.split(' ').collect();
-    let mut found = paths(offline(top, &list, &pairs).as_bytes());
-    // Git writes each pair, then a newline, before the pair's first path.
-    for path in &mut found {
-        if let Some((pair, first)) = path.split_once('\n')
-            && pairs.iter().any(|p| p == pair)
-        {
-            *path = first.to_string();
+pub(crate) struct Tips {
+    /// Each ref's full name, with the tree at its tip.
+    refs: Vec<(String, String)>,
+    /// Each such tree's Markdown paths: many tips share a tree.
+    trees: BTreeMap<String, Vec<String>>,
+}
+
+/// The other branches that added a path, by their short names.
+pub(crate) struct Adding {
+    pub(crate) branches: Vec<String>,
+    /// Whether they are the change's targets: the path has landed.
+    pub(crate) landed: bool,
+}
+
+impl Tips {
+    pub(crate) fn read(top: &Path) -> Tips {
+        // `%(HEAD)` is `*` on the branch checked out, a space on any other; a
+        // symbolic ref (`origin/HEAD`) is another ref's second name.
+        let format = "--format=%(HEAD)%(symref) %(objectname)^{tree} %(refname)";
+        let refs = git(top, &["for-each-ref", format, "refs/heads", "refs/remotes"]);
+        let tips: Vec<String> = String::from_utf8_lossy(&refs.unwrap_or_default())
+            .lines()
+            .filter_map(|l| Some(l.strip_prefix("  ")?.to_string()))
+            .collect();
+        let batch = ["cat-file", "--batch-check=%(objectname) %(rest)"];
+        // A tip that is gone is answered `<id>^{tree} missing`.
+        let refs: Vec<(String, String)> = (offline(top, &batch, &tips).lines())
+            .filter_map(|l| l.split_once(' '))
+            .filter(|(tree, _)| !tree.contains('^'))
+            .map(|(tree, name)| (name.to_string(), tree.to_string()))
+            .collect();
+        // Each tree against the empty one: every path in it, in one call for all.
+        let empty = git(top, &["hash-object", "-t", "tree", "--stdin"]).unwrap_or_default();
+        let empty = format!("{} ", String::from_utf8_lossy(&empty).trim());
+        let distinct: BTreeSet<&String> = refs.iter().map(|(_, tree)| tree).collect();
+        let pairs: Vec<String> = distinct.iter().map(|t| format!("{empty}{t}")).collect();
+        let list = "diff-tree --stdin -r -z --name-only --no-renames --no-commit-id -- *.md";
+        let list: Vec<&str> = list.split(' ').collect();
+        let mut trees: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut tree = String::new();
+        for path in paths(offline(top, &list, &pairs).as_bytes()) {
+            // Git writes each pair, then a newline, before the pair's paths.
+            let mut path = path.as_str();
+            while let Some((pair, rest)) = path.split_once('\n')
+                && pairs.iter().any(|p| p == pair)
+            {
+                (tree, path) = (pair[empty.len()..].to_string(), rest);
+            }
+            if !path.is_empty() {
+                trees
+                    .entry(tree.clone())
+                    .or_default()
+                    .push(path.to_string());
+            }
         }
+        Tips { refs, trees }
     }
-    found.sort_unstable();
-    found.dedup();
-    found
+
+    /// Every path at any of the tips, once.
+    pub(crate) fn paths(&self) -> Vec<String> {
+        let all: BTreeSet<&String> = self.trees.values().flatten().collect();
+        all.into_iter().cloned().collect()
+    }
+
+    /// The branches that added `theirs` while the change checked out added
+    /// `mine`; none when it did not. Once `theirs` is on a target, only the
+    /// targets that added it since HEAD forked from them.
+    pub(crate) fn adding(&self, top: &Path, theirs: &str, mine: &str) -> Adding {
+        let targets: Vec<String> = (TARGETS.iter())
+            .filter_map(|t| line(top, &["rev-parse", "--symbolic-full-name", t]))
+            .collect();
+        let (on_targets, others): (Vec<&str>, Vec<&str>) = (self.refs.iter())
+            .filter(|(_, tree)| {
+                (self.trees.get(tree)).is_some_and(|paths| paths.iter().any(|p| p == theirs))
+            })
+            .map(|(name, _)| name.as_str())
+            .partition(|name| targets.iter().any(|t| t == name));
+        let landed = !on_targets.is_empty();
+        // What a branch merged into HEAD or a target holds is at their merge
+        // base, so it added nothing.
+        let mut from = vec!["HEAD"];
+        if !landed {
+            from.extend(targets.iter().map(String::as_str));
+        }
+        let start = start(top);
+        let branches = if landed { on_targets } else { others };
+        let branches = (branches.into_iter())
+            .filter(|branch| {
+                let forks = from.iter().filter_map(|f| merge_base(top, f, branch));
+                let forks: Vec<String> = forks.collect();
+                // With no target, the change starts where the two forked.
+                let start = start.as_ref().or(forks.first());
+                !start.is_some_and(|s| holds(top, s, mine))
+                    && !forks.iter().any(|f| holds(top, f, theirs))
+            })
+            // `x` of `refs/heads/x`, `origin/x` of `refs/remotes/origin/x`.
+            .filter_map(|name| Some(name.splitn(3, '/').nth(2)?.to_string()))
+            .collect();
+        Adding { branches, landed }
+    }
+}
+
+/// Whether `commit` holds a file at `path`, fetching nothing.
+fn holds(top: &Path, commit: &str, path: &str) -> bool {
+    let env = [("GIT_NO_LAZY_FETCH", "1")];
+    let args = ["ls-tree", "--name-only", commit, "--", path];
+    fed_under(&env, top, &args, Vec::new(), &[0]).is_ok_and(|out| !out.is_empty())
+}
+
+/// The one line `git <args>` answers; `None` when it fails or answers none.
+fn line(top: &Path, args: &[&str]) -> Option<String> {
+    let out = git(top, args).ok()?;
+    let line = String::from_utf8_lossy(&out).trim().to_string();
+    (!line.is_empty()).then_some(line)
+}
+
+fn merge_base(top: &Path, a: &str, b: &str) -> Option<String> {
+    line(top, &["merge-base", a, b])
 }
 
 /// What `git <args>` answers on `lines`, fed on stdin, fetching nothing a
@@ -261,16 +348,15 @@ fn succeeds(dir: &Path, args: &[&str]) -> bool {
     git(dir, args).is_ok()
 }
 
+/// The branches a change may land on (`start`).
+const TARGETS: [&str; 2] = ["origin/HEAD", "origin/proving"];
+
 /// The commit the change starts from: HEAD's merge base with its target,
 /// the branch it lands on. That is `origin/HEAD` (the remote's default
 /// branch), or factorium's `origin/proving` when HEAD forks from it later,
 /// as slimfit takes it; `None` with neither, or no HEAD.
 fn start(top: &Path) -> Option<String> {
-    let base = |target: &str| {
-        let out = git(top, &["merge-base", "HEAD", target]).ok()?;
-        Some(String::from_utf8_lossy(&out).trim().to_string())
-    };
-    match (base("origin/HEAD"), base("origin/proving")) {
+    match TARGETS.map(|target| merge_base(top, "HEAD", target)).into() {
         (Some(main), Some(proving)) => Some(
             if succeeds(top, &["merge-base", "--is-ancestor", &main, &proving]) {
                 proving

@@ -100,8 +100,8 @@ fn check(repo: Option<PathBuf>) -> Result<(String, u8), Vec<Refusal>> {
     let survey = Survey::at(&top)?;
     let judged = survey.judged(&top)?;
     let held = baseline(&top)?;
-    let next_adr = survey.next_adr(&top);
-    let faults = judged.faults(held.as_ref(), next_adr.as_deref(), repo::added(&top));
+    let (next_adr, advice) = survey.adr_numbers(&top);
+    let faults = judged.faults(held.as_ref(), repo::added(&top));
     let tighter = held
         .as_ref()
         .is_some_and(|h| &judged.ratcheted(Some(h), Some(h)) != h);
@@ -112,18 +112,24 @@ fn check(repo: Option<PathBuf>) -> Result<(String, u8), Vec<Refusal>> {
         ),
         None => String::new(),
     };
+    let also = match advice.len() {
+        0 => off,
+        n => format!(
+            "{off}; but before you land, read `advice`: {n} ADR number(s) here are taken on another branch too"
+        ),
+    };
     let (code, next) = match faults.first() {
         Some(first) => (EXIT_FAULTS, first["fix"].clone()),
         None if tighter => (
             EXIT_OK,
             json!(format!(
-                "run `docfit ratchet`: a file shrank or went, and {BASELINE} can hold it tighter{off}"
+                "run `docfit ratchet`: a file shrank or went, and {BASELINE} can hold it tighter{also}"
             )),
         ),
         None => (
             EXIT_OK,
             json!(format!(
-                "nothing to do: every Markdown file is registered under one kind, within its budget, or held to rehome{off}"
+                "nothing to do: every Markdown file is registered under one kind, within its budget, or held to rehome{also}"
             )),
         ),
     };
@@ -135,7 +141,7 @@ fn check(repo: Option<PathBuf>) -> Result<(String, u8), Vec<Refusal>> {
         .collect();
     Ok((
         pretty(
-            &json!({ "documents": kinds, "faults": faults, "next_adr": next_adr, "next": next }),
+            &json!({ "documents": kinds, "faults": faults, "next_adr": next_adr, "advice": advice, "next": next }),
         ),
         code,
     ))
@@ -166,7 +172,7 @@ fn init(repo: Option<PathBuf>, dry_run: bool) -> Result<(String, u8), Vec<Refusa
         .filter(|_| adopted)
         .map(|s| json!({ "file": s.file, "size": s.bytes, "kinds": s.fault["kinds"], "fix": s.fault["fix"] }))
         .collect();
-    let faults = judged.faults(Some(&next), survey.next_adr(&top).as_deref(), |_| None);
+    let faults = judged.faults(Some(&next), |_| None);
     let then = match faults.first() {
         Some(first) => first["fix"].clone(),
         None if changed => json!(format!(

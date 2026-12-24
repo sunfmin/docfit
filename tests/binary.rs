@@ -66,7 +66,8 @@ fn help_is_the_manual() {
     assert!(
         out.contains("take its number from `next_adr`")
             && check.contains("any other local branch or remote-tracking ref")
-            && check.contains("Read it before you write an ADR"),
+            && check.contains("Read it before you write an ADR")
+            && check.contains("  - `adr_number_taken`: `file` is an `adr` this change adds"),
         "{check}"
     );
     let (_, init) = docfit(&["init", "--help"]);

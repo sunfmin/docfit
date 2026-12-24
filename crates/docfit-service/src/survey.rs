@@ -100,11 +100,20 @@ impl Survey {
     }
 
     /// The next free ADR number ([`documents::next_adr`]), no branch of the
-    /// repo at `top` holding it.
-    pub(crate) fn next_adr(&self, top: &Path) -> Option<String> {
-        documents::next_adr(&self.config, &self.answer.documents, || {
-            repo::elsewhere(top)
-        })
+    /// repo at `top` holding it, and the advice on the numbers other branches
+    /// took ([`documents::taken`]); neither, and no branch read, when
+    /// `docfit.toml` registers no ADR.
+    pub(crate) fn adr_numbers(&self, top: &Path) -> (Option<String>, Vec<Value>) {
+        if !self.config.registers_adrs() {
+            return (None, Vec::new());
+        }
+        let tips = repo::Tips::read(top);
+        let others = documents::check(&self.config, &tips.paths()).documents;
+        let own = &self.answer.documents;
+        let free = documents::next_adr(own, &others);
+        let adding = |theirs: &str, mine: &str| tips.adding(top, theirs, mine);
+        let advice = documents::taken(own, &others, &free, adding);
+        (Some(free), advice)
     }
 
     /// Every registered document read, measured and counted, and every file
@@ -178,13 +187,12 @@ impl Judged<'_> {
     }
 
     /// Every fault, in path order: the survey's that are not a stray's, the
-    /// budgets' against `baseline`, the ADRs' that share a number (the fix
-    /// naming `next_adr`, the survey's), and the counts' (a `local_ref`
-    /// naming the refs on the lines the change adds, `added`).
+    /// budgets' against `baseline`, the ADRs' that share a number, and the
+    /// counts' (a `local_ref` naming the refs on the lines the change adds,
+    /// `added`).
     pub(crate) fn faults(
         &self,
         baseline: Option<&Baseline>,
-        next_adr: Option<&str>,
         added: impl FnMut(&str) -> Option<BTreeSet<usize>>,
     ) -> Vec<Value> {
         let mut faults: Vec<Value> = self
@@ -194,9 +202,7 @@ impl Judged<'_> {
             .filter(|f| f["fault"] != "unregistered")
             .cloned()
             .collect();
-        if let Some(free) = next_adr {
-            faults.extend(documents::adr_numbers(&self.answer.documents, free));
-        }
+        faults.extend(documents::adr_numbers(&self.answer.documents));
         faults.extend(budget::check(&self.docs, &self.strays, baseline));
         faults.extend(refs::check(self.counted.refs, baseline, added));
         faults.extend(restates::check(&self.counted.restated, baseline));
