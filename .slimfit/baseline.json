@@ -203,6 +203,12 @@
       "test": "docfit::check::every_markdown_file_registered_under_a_kind_is_green",
       "hash": "de3097e1e8f30fa2",
       "reason": "it checks a green check's documents map for a glob-registered tree and that a repo registering no ADR has no next_adr; the skill-budget test asserts only the 6144 limit on a SKILL.md, none of these"
+    },
+    {
+      "suite": "rust",
+      "test": "docfit::check::an_adr_number_another_unlanded_branch_took_is_advised_not_red",
+      "hash": "ed68b0f0f6ab1d21",
+      "reason": "it checks `advice` (which branches added the same number: staged, committed, from the other side, with no target, landed, merged, renumbered, renamed) and that it turns nothing red; the_next_free_adr_number asserts only `next_adr` and the adr_number fault, nothing of `advice`, on a tree whose two ADRs of one number make every check exit 1, so folding this in would lose the green it asserts"
     }
   ],
   "kept_files": [
