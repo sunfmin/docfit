@@ -1,0 +1,10 @@
+{
+  "tree": "480a0939348549fd2f534e30e89a7507a840e077+d1fba762150c532c",
+  "lines": 100,
+  "serves": "docfit#204",
+  "considered": "the reader of other branches' paths (repo::elsewhere), kept and made to say which ref holds what; start's merge base, now shared as merge_base; git log --diff-filter=A with for-each-ref --contains, which a ref git cannot read may stop",
+  "reviewer": "grok:01a2a7ea-2eda-7c00-a503-e023a2f3a964:grok-4.7-build",
+  "author": "claude-code:d29d6829-9da9-5945-8c85-836793e74e65:opus",
+  "cut": "crates/docfit-service/src/repo.rs Tips::read: delete the cat-file --batch-check peel and the empty-tree diff-tree parser (hash-object, pairs, the while-loop that strips the pair newline); take each tip's tree from for-each-ref %(tree), and list that tree's Markdown paths with ls-tree -r -z --name-only through the existing paths(), via fed_under as holds does.",
+  "answer": "Not made: both were there before this change and hold what it must keep. for-each-ref %(tree) exits 134 on one ref whose commit is gone, which a test requires passed over; ls-tree is a process per tree, 2.6 s for 100 of tide-xcode's 248 trees, where the whole check takes 0.45 s batched. The branch name's stripping was shortened instead."
+}
