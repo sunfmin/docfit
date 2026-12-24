@@ -1,6 +1,6 @@
 //! `docfit check`, `ratchet` and `init` on throwaway git repos: their JSON and exit code.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::path::Path;
 use std::process::Command;
 
@@ -132,8 +132,6 @@ fn the_next_free_adr_number_is_one_no_other_branch_holds() {
     let says = |step: &str, free: &str| {
         let (code, answer) = check(top);
         assert_eq!(code, 1, "{step}: {answer}");
-        let fix = answer["faults"][0]["fix"].as_str().unwrap();
-        assert!(fix.contains(&format!("`{free}`")), "{step}: {fix}");
         assert_eq!(answer["next_adr"], free, "{step}: {answer}");
     };
     says("another local branch", "0008");
@@ -148,6 +146,13 @@ fn the_next_free_adr_number_is_one_no_other_branch_holds() {
     assert_eq!(faults[0]["other"], "docs/adr/0001-a.md");
     let fix = faults[0]["fix"].as_str().unwrap();
     assert!(fix.contains("docs/adr/0001-a.md"), "{fix}");
+    // The number is read when the file is renamed: one named here would be as
+    // old as the gate that printed it.
+    assert!(
+        fix.contains("`next_adr` of a `docfit check` run at the time of the rename"),
+        "{fix}"
+    );
+    assert!(!fix.contains("0008"), "{fix}");
 
     // Another branch's ADR of the same number is no fault.
     let b = top.join("docs/adr/0001-b.md");
@@ -203,6 +208,104 @@ fn the_next_free_adr_number_is_one_no_other_branch_holds() {
     commit(top);
     git(top, &["rm", "-q", "docs/adr/0002-gone.md"]);
     says("the branch checked out", "0002");
+}
+
+#[test]
+fn an_adr_number_another_unlanded_branch_took_is_advised_not_red() {
+    let (a, b) = ("docs/adr/0002-a.md", "docs/adr/0002-b.md");
+    let dir = beside(&[("docs/adr/0001-first.md", "# f\n")], b);
+    let top = dir.path();
+    let write = |file: &str| {
+        std::fs::write(top.join(file), "# x\n").unwrap();
+        git(top, &["add", "-A"]);
+    };
+    // Each piece of advice, as its file, the other and its branches; green.
+    let advised = |step: &str| -> Vec<Value> {
+        let (code, answer) = check(top);
+        assert_eq!(code, 0, "{step}: {answer}");
+        let advice = answer["advice"].as_array().unwrap();
+        for one in advice {
+            assert_eq!(one["advice"], "adr_number_taken", "{step}: {answer}");
+            let fix = one["fix"].as_str().unwrap();
+            let next = answer["next"].as_str().unwrap();
+            assert!(next.contains("`advice`"), "{step}: {next}");
+            for said in [&one["file"], &one["other"], &one["branches"][0]] {
+                let said = format!("`{}`", said.as_str().unwrap());
+                assert!(fix.contains(&said), "{step}: {fix}");
+            }
+            assert!(fix.contains("`0003`"), "{step}: {fix}");
+        }
+        (advice.iter())
+            .map(|o| json!([o["file"], o["other"], o["branches"]]))
+            .collect()
+    };
+    let none: [Value; 0] = [];
+    git(top, &["update-ref", "refs/remotes/origin/main", "main"]);
+    let main = "refs/remotes/origin/main";
+    git(top, &["symbolic-ref", "refs/remotes/origin/HEAD", main]);
+
+    // Branches holding no document, read before and after those that do.
+    for n in 0..4 {
+        git(top, &["switch", "-qc", &format!("bare{n}"), "main"]);
+        git(top, &["rm", "-qr", "docs"]);
+        std::fs::write(top.join("n.txt"), format!("{n}\n")).unwrap();
+        git(top, &["add", "-A"]);
+        commit(top);
+    }
+    // And one that added an ADR of a number no other has: never named.
+    git(top, &["switch", "-qc", "zero", "main"]);
+    write("docs/adr/0000-zero.md");
+    commit(top);
+    git(top, &["switch", "-q", "main"]);
+
+    // Two branches off one base, on either; and before the commit.
+    git(top, &["switch", "-qc", "mine"]);
+    assert_eq!(advised("no ADR added"), none);
+    write(a);
+    assert_eq!(advised("staged"), [json!([a, b, ["other"]])]);
+    commit(top);
+    assert_eq!(advised("committed"), [json!([a, b, ["other"]])]);
+    git(top, &["switch", "-q", "other"]);
+    assert_eq!(advised("the other"), [json!([b, a, ["mine"]])]);
+
+    // With no target, what each added since the two forked.
+    git(top, &["symbolic-ref", "-d", "refs/remotes/origin/HEAD"]);
+    assert_eq!(advised("no target"), [json!([b, a, ["mine"]])]);
+    git(top, &["symbolic-ref", "refs/remotes/origin/HEAD", main]);
+
+    // Landed as one commit of the target's own: the target holds the number,
+    // and the branch is not named.
+    git(top, &["switch", "-q", "main"]);
+    write(b);
+    commit(top);
+    git(top, &["update-ref", main, "main"]);
+    git(top, &["reset", "-q", "--hard", "main~1"]);
+    git(top, &["switch", "-q", "mine"]);
+    assert_eq!(advised("landed"), [json!([a, b, ["origin/main"]])]);
+
+    // Merged with it: the fault, and no advice.
+    let who = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+    let merge = |rev| git(top, &[&who[..], &["merge", "-q", "-m", "m", rev]].concat());
+    merge("origin/main");
+    let (code, answer) = check(top);
+    assert_eq!(code, 1, "{answer}");
+    assert_eq!(answer["faults"][0]["fault"], "adr_number", "{answer}");
+    assert_eq!(answer["advice"], json!([]), "{answer}");
+
+    // Renumbered: neither the branch that landed nor one merged into HEAD,
+    // which still holds the old name, is named.
+    git(top, &["branch", "before"]);
+    git(top, &["mv", a, "docs/adr/0003-a.md"]);
+    commit(top);
+    assert_eq!(advised("renumbered"), none);
+
+    // An ADR this change renames is held by the others, but not added.
+    git(
+        top,
+        &["mv", "docs/adr/0001-first.md", "docs/adr/0001-one.md"],
+    );
+    commit(top);
+    assert_eq!(advised("renamed"), none);
 }
 
 #[test]

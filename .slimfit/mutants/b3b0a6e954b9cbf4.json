@@ -1,0 +1,16 @@
+{
+  "tree": "47ac4f9ca1577fc7abe83c06f1be2d264b449c2f+d1fba762150c532c",
+  "picker": "grok:01a2a7fb-8300-7e33-906f-409e477f8461:grok-4.7-build",
+  "author": "claude-code:d29d6829-9da9-5945-8c85-836793e74e65:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/docfit-service/src/documents.rs:355:68: replace && with || in taken",
+        "why": "Every collision the advice test asserts is a same number on a path this tree lacks, which || still selects, and every extra pair || admits is one adding returns no branches for, so the advice list stays the same.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 155
+}

@@ -7,6 +7,7 @@ use crate::edit;
 use crate::hot::{self, Hot};
 use crate::kind::Kind;
 use crate::refs;
+use crate::repo::Adding;
 use globset::{GlobBuilder, GlobMatcher};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -80,6 +81,11 @@ impl Config {
     /// Whether an entry registers `file`.
     fn registers(&self, file: &str) -> bool {
         self.entries.iter().any(|e| e.matcher.is_match(file))
+    }
+
+    /// Whether an entry registers ADRs.
+    pub(crate) fn registers_adrs(&self) -> bool {
+        self.entries.iter().any(|e| e.kind == Kind::Adr)
     }
 
     /// The Markdown files of `files` it neither ignores nor registers: what
@@ -325,27 +331,53 @@ fn numbered(documents: &BTreeMap<String, Document>) -> impl Iterator<Item = (&St
 }
 
 /// The next free ADR number, as a file name starts with it: one past the
-/// highest of `documents` and of the ADRs `config` registers among the paths
-/// `elsewhere` answers, those other branches hold. `None`, and `elsewhere`
-/// not asked, when `config` registers no ADR.
+/// highest of `documents` and of `others`, those other branches hold.
 pub(crate) fn next_adr(
-    config: &Config,
     documents: &BTreeMap<String, Document>,
-    elsewhere: impl FnOnce() -> Vec<String>,
-) -> Option<String> {
-    if !config.entries.iter().any(|e| e.kind == Kind::Adr) {
-        return None;
-    }
-    let others = check(config, &elsewhere()).documents;
-    let held = numbered(documents).chain(numbered(&others));
+    others: &BTreeMap<String, Document>,
+) -> String {
+    let held = numbered(documents).chain(numbered(others));
     let highest = held.map(|(_, n)| n).max().unwrap_or(0);
-    Some(format!("{:0>4}", highest.saturating_add(1)))
+    format!("{:0>4}", highest.saturating_add(1))
+}
+
+/// An advice for each ADR of `documents` whose number one of `others`, an
+/// ADR `documents` lacks, has too, where `adding` (of theirs, then ours)
+/// answers branches that added it. The fix names `free`, [`next_adr`]'s.
+pub(crate) fn taken(
+    documents: &BTreeMap<String, Document>,
+    others: &BTreeMap<String, Document>,
+    free: &str,
+    adding: impl Fn(&str, &str) -> Adding,
+) -> Vec<Value> {
+    let mut advice = Vec::new();
+    for (file, number) in numbered(documents) {
+        let theirs = numbered(others).filter(|(o, n)| *n == number && !documents.contains_key(*o));
+        for (other, _) in theirs {
+            let Adding { branches, landed } = adding(other, file);
+            if branches.is_empty() {
+                continue;
+            }
+            let on = branches.iter().map(|b| format!("`{b}`"));
+            let on = on.collect::<Vec<_>>().join(", ");
+            let when = if landed {
+                "it has landed, so"
+            } else {
+                "the later of the two to land is red, so unless this one is to land first,"
+            };
+            let fix = format!(
+                "`{other}` on {on} has the ADR number {number:0>4} of `{file}` too: {when} renumber `{file}` to the next free number, `{free}`, and update its citations; run `docfit check` again just before the rename, and commit it at once"
+            );
+            advice.push(json!({ "file": file, "advice": "adr_number_taken", "other": other, "branches": branches, "fix": fix }));
+        }
+    }
+    advice
 }
 
 /// A fault for each ADR whose number an earlier one in path order already
-/// has: a citation `ADR <number>` would name both. The fix names `free`,
-/// [`next_adr`]'s.
-pub(crate) fn adr_numbers(documents: &BTreeMap<String, Document>, free: &str) -> Vec<Value> {
+/// has: a citation `ADR <number>` would name both. The fix names no number:
+/// a gate's answer is read when another branch may have taken it.
+pub(crate) fn adr_numbers(documents: &BTreeMap<String, Document>) -> Vec<Value> {
     let mut first: BTreeMap<u32, &String> = BTreeMap::new();
     let mut faults = Vec::new();
     for (file, number) in numbered(documents) {
@@ -354,7 +386,7 @@ pub(crate) fn adr_numbers(documents: &BTreeMap<String, Document>, free: &str) ->
             continue;
         };
         let fix = format!(
-            "`{file}` and `{other}` share the ADR number {number:0>4}: renumber the later to land of them to the next free number, `{free}`, and update its citations (`ADR {number:0>4}` that mean it)"
+            "`{file}` and `{other}` share the ADR number {number:0>4}: renumber the later to land of them to the next free number, `next_adr` of a `docfit check` run at the time of the rename, and update its citations (`ADR {number:0>4}` that mean it)"
         );
         let mut fault = fault(file, "adr_number", &[Kind::Adr], fix);
         fault["other"] = json!(other);

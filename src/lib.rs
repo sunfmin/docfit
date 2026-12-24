@@ -36,7 +36,7 @@ agent_help::binary!("docfit");
 ///
 /// What a document points at stays true: each repo path it names in backticks or links to, and each ADR it names by number (`ADR 0007` is a file `{const:ADRS}0007-*`), must be a path git tracks, or a directory holding one, or a path git ignores. `docfit check` is red on one that is not, naming the document, the line and what is missing. A pointer that breaks shows at once; a copy that goes stale shows nowhere, so point rather than copy: `docfit check` is red on a new copy of a catalog's string or of another file's lines (`docfit check --help`, Restatements).
 ///
-/// Before you write an ADR, take its number from `next_adr` in `docfit check`'s answer: the next one no other branch here holds.
+/// Before you write an ADR, take its number from `next_adr` in `docfit check`'s answer: the next one no other branch here holds. Before you land it, run `docfit check` again: its `advice` says when another branch took the number meanwhile.
 ///
 /// ## Output
 ///
@@ -64,7 +64,7 @@ enum Cmd {
     ///
     /// ## What it reads and writes
     ///
-    /// It reads `docfit.toml` at the top of the repo, and the paths git tracks there (`git ls-files`): every one ending `.md` is a document. A file on disk that git does not track is not. It reads each registered document's text from the working tree, every other text file git tracks that `ignore` does not match (for restatements and local tracker refs, below), the string catalogs `catalogs` lists (`docfit where --help`), and the baseline `{const:BASELINE}` if there is one; it asks git, once, which of the paths the documents point at and git does not track it ignores; where an `adr` is registered, which Markdown paths the other branches hold (see `next_adr` below); and, only for a file over its held count of local tracker refs, which lines the change adds to it (`git diff`, see `local_ref` below). It writes nothing. `docfit.toml` holds one table, `[documents]`, a line per glob, the glob a path from the repo's top and the kind one of the kinds in `docfit --help`, or a table that also sets the document's budget, `bytes` (its size) or `paragraph` (its longest paragraph, in characters) or both:
+    /// It reads `docfit.toml` at the top of the repo, and the paths git tracks there (`git ls-files`): every one ending `.md` is a document. A file on disk that git does not track is not. It reads each registered document's text from the working tree, every other text file git tracks that `ignore` does not match (for restatements and local tracker refs, below), the string catalogs `catalogs` lists (`docfit where --help`), and the baseline `{const:BASELINE}` if there is one; it asks git, once, which of the paths the documents point at and git does not track it ignores; where an `adr` is registered, which Markdown paths the other branches hold (see `next_adr` and `advice` below); and, only for a file over its held count of local tracker refs, which lines the change adds to it (`git diff`, see `local_ref` below). It writes nothing. `docfit.toml` holds one table, `[documents]`, a line per glob, the glob a path from the repo's top and the kind one of the kinds in `docfit --help`, or a table that also sets the document's budget, `bytes` (its size) or `paragraph` (its longest paragraph, in characters) or both:
     ///
     /// ```toml
     /// [documents]
@@ -107,7 +107,7 @@ enum Cmd {
     /// - `faults`: in path order, each file that is not registered under exactly one kind, and each document over what it may be. Empty when there is none. Each has `file`, `fault` and `fix`:
     ///   - `unregistered`: no glob matches the file. `kinds` are the kinds it could be: the one its place says, such as `agent` for `CLAUDE.md` or a file in `docs/agents/`, otherwise every kind; `fix` is the line to add.
     ///   - `two_kinds`: globs of several kinds match it; `kinds` are those kinds.
-    ///   - `adr_number`: it is an `adr` whose number, the digits its file name starts with (`0005` of `docs/adr/0005-html-rule.md`), `other`, an `adr` earlier in path order, has too, so a citation `ADR 0005` names both. The fix: renumber the later of the two to land to the next free number, `next_adr` below, and update its citations. Only the tree checked makes it red: never an `adr` another branch holds, nor a gap in the numbers. An `adr` whose name starts with no digits is not compared.
+    ///   - `adr_number`: it is an `adr` whose number, the digits its file name starts with (`0005` of `docs/adr/0005-html-rule.md`), `other`, an `adr` earlier in path order, has too, so a citation `ADR 0005` names both. The fix: renumber the later of the two to land to the next free number, `next_adr` below of a `docfit check` run at the time of the rename, and update its citations; it names no number, since one read from a gate's log may be taken by then. Only the tree checked makes it red: never an `adr` another branch holds (that is `advice`, below), nor a gap in the numbers. An `adr` whose name starts with no digits is not compared.
     ///   - `rehome_grew`: a file registered under no kind, held to rehome, is `size` bytes, over `limit`, the bytes the baseline holds it at. Held to rehome, a file registered under no kind is no `unregistered` fault.
     ///   - `over_budget`: its size in bytes, `size`, is over `limit`, its budget or, when the baseline holds it at more, that.
     ///   - `paragraph_too_long`: its paragraph starting at line `line` is `size` characters, over `limit`, as above. The fix is to split it, or to move part of it to its home (`docfit where` suggests one).
@@ -121,7 +121,9 @@ enum Cmd {
     ///   - `measurement`: the document holds `size` numbers with a unit (see Measurements above), over `limit`, the count the baseline holds it at; `found` is the first past that count, and `line` where its paragraph starts.
     ///   - `local_ref`: any text file it reads (see Local tracker refs above) holds `size` refs, over `limit`, the count the baseline holds it at; `refs`, each `{"line", "ref"}` in file order, are the refs on the lines the change adds: those `git diff` shows added since HEAD's merge base with its target, the branch it lands on, `origin/HEAD` or, when HEAD forks from it later, factorium's `origin/proving` (as slimfit takes it). With no target, no diff from git, or no added line holding a ref, `refs` is every ref in the file, and `fix` says the change's own are not told apart. The fix: replace each the change added with what it points at, or delete it.
     /// - `next_adr`: the next free ADR number (`"0046"`), or `null` when `docfit.toml` registers no `adr`. It is one past the highest any `adr` has in the tree checked, or at the tip of any other local branch or remote-tracking ref of the repository, so in every other worktree's branch too, as this tree's `docfit.toml` registers them. Read it before you write an ADR, and name the file by it. It reads only what the repository holds, with no network, and passes over a ref it cannot read: an ADR another worktree has not committed, or another clone's that is not fetched, is not seen, so commit yours early.
-    /// - `next`: the first fault's fix; with none, `docfit ratchet` when a file shrank below what the baseline holds or went from it, or that there is nothing to do.
+    /// - `advice`: what is no fault and turns nothing red, but may once another branch lands; empty when there is none. Each has `file`, `advice` and `fix`:
+    ///   - `adr_number_taken`: `file` is an `adr` this change adds (since the start `local_ref` above reads its lines from; with no target, since the two branches forked), and `branches` added `other`, an `adr` of the same number under another name. Either may land first, and the later is then red with `adr_number`. The fix: unless yours is to land first, renumber it to the next free number, which `fix` names. Once `other` has landed, `branches` names only the target it is on, and yours is the one to renumber. A branch merged into HEAD or into the target is not named. It sees what `next_adr` sees, so run `docfit check` once more after you commit an ADR, before you land it.
+    /// - `next`: the first fault's fix; with none, `docfit ratchet` when a file shrank below what the baseline holds or went from it, or that there is nothing to do; when green, it also says when there is `advice`.
     ///
     /// For example, with `CLAUDE.md` registered and `notes.md` not:
     ///
@@ -132,6 +134,7 @@ enum Cmd {
     ///     { "file": "notes.md", "fault": "unregistered", "kinds": ["readme", "agent", "adr", "glossary", "design-note", "skill", "product"], "fix": "add `\"notes.md\" = \"<kind>\"` under `[documents]` in docfit.toml, <kind> one of readme, agent, adr, glossary, design-note, skill, product" }
     ///   ],
     ///   "next_adr": null,
+    ///   "advice": [],
     ///   "next": "add `\"notes.md\" = \"<kind>\"` under `[documents]` in docfit.toml, <kind> one of readme, agent, adr, glossary, design-note, skill, product"
     /// }
     /// ```
