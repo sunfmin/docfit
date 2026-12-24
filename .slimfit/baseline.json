@@ -2,7 +2,7 @@
   "suites": {
     "rust": {
       "prod_lines": 3750,
-      "test_lines": 3605,
+      "test_lines": 3617,
       "tests": 115,
       "failures": 0,
       "test_seconds": 0.009,
@@ -203,6 +203,21 @@
       "test": "docfit::check::every_markdown_file_registered_under_a_kind_is_green",
       "hash": "de3097e1e8f30fa2",
       "reason": "it checks a green check's documents map for a glob-registered tree and that a repo registering no ADR has no next_adr; the skill-budget test asserts only the 6144 limit on a SKILL.md, none of these"
+    },
+    {
+      "suite": "rust",
+      "test": "docfit::check::an_adr_number_another_unlanded_branch_took_is_advised_not_red",
+      "hash": "f61ff465b1db6c03",
+      "reason": "it checks `advice` (which branches added the same number: staged, committed, from the other side, with no target, landed, merged, renumbered, renamed) and that it turns nothing red; the_next_free_adr_number asserts only `next_adr` and the adr_number fault, nothing of `advice`, on a tree whose two ADRs of one number make every check exit 1, so folding this in would lose the green it asserts"
+    },
+    {
+      "suite": "rust",
+      "test": "docfit::check::an_adr_number_another_unlanded_branch_took_is_advised_not_red",
+      "kind": "slow-test",
+      "hash": "f61ff465b1db6c03",
+      "seconds": 1.36,
+      "suite_seconds": 16.07,
+      "reason": "its time is docfit check's own git calls (about 115 of its 133 processes) in nine states of the branches, each a state its advice decides on (no ADR added, staged, committed, from the other side, no target, landed, merged, renumbered, renamed); its history is already one git fast-import, so fewer processes would mean fewer states checked"
     }
   ],
   "kept_files": [
@@ -237,6 +252,14 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Deep enough: lib.rs is the manual's one home (clap's Cli/Cmd doc comments, the topics) plus answer(), which maps each Cmd to a docfit_service::Request and has handle answer it; all reading and judging is behind handle. Its 171 prod lines are mostly clap attributes and its churn in 90 days is manual edits, the move of the effect code into docfit-service, and next_adr's help. Splitting it would part each command's help from its variant or add pass-throughs."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/docfit-service/src/lib.rs",
+      "prod_lines": 356,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep enough: handle, refused and constants are all src/lib.rs calls of the crate, and all reading of the repo, judging and task listing is behind them in survey, repo, documents and tasks. What is here is one function per command that asks a Survey for its Judged and words the answer. Of its 5 commits in 90 days three moved code (src/cli.rs's commands, kept as deep enough there too) and two were features that touched 18 and 9 lines here, their logic behind Survey::adr_numbers. Moving a command's wording or next's rendering of tasks elsewhere would leave a pass-through with one caller."
     }
   ],
   "kept_levels": [
@@ -250,7 +273,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 1,
-      "test_seconds": 17.139
+      "test_seconds": 16.243
     }
   }
 }
