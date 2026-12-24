@@ -142,6 +142,8 @@ SKIPPED='{"id": 93, "conclusion": "skipped", "runner_id": null, "steps": []}'
 # A job of a run that goes on: one waiting for a runner, and one that has its.
 WAITING='{"id": 94, "conclusion": null, "runner_id": 0, "steps": []}'
 GOING='{"id": 95, "conclusion": null, "runner_id": 7, "steps": [{"name": "Build"}]}'
+# A job cancelled while it ran.
+STOPPED='{"id": 96, "conclusion": "cancelled", "runner_id": 7, "steps": [{"name": "Build"}]}'
 
 # publish <version> [sha256]: the tap's formula at <version>, naming its
 # archive at its own sha256 or the one given.
@@ -268,12 +270,18 @@ cancelled() {
 }
 (LIMIT=0 JOBS="$SKIPPED, $WAITING" exits 75 "queued ")
 says "still 'queued '"
-says "GitHub gave run $(cat "$t/n") no runner"
+says "GitHub gave a job of run $(cat "$t/n") no runner"
 cancelled
 
-# The limit up on a run a job of which has, or had, a runner, that waits for an
-# approval or another run, or whose jobs cannot be read, is no want of one.
-for jobs in "$GOING" "$GOING, $WAITING" "$GREEN, $WAITING"; do
+# So it is beside a job that ran green.
+(LIMIT=0 JOBS="$GREEN, $WAITING" exits 75 "in_progress ")
+says "GitHub gave a job of run $(cat "$t/n") no runner"
+cancelled
+
+# The limit up on a run a job of which failed, or has its runner and goes on,
+# that waits for an approval or another run, or whose jobs cannot be read, is
+# no want of one.
+for jobs in "$GOING" "$GOING, $WAITING" "$RAN, $WAITING"; do
     (LIMIT=0 JOBS=$jobs exits 1 "in_progress ")
     cancelled
 done
@@ -284,6 +292,23 @@ done
 echo 5 >"$t/fail-jobs"
 (LIMIT=0 JOBS=$WAITING exits 1 "queued ")
 [ "$(cat "$t/fail-jobs")" = 0 ] || fail "gh was not asked for the jobs 5 times"
+cancelled
+
+# After a lost run, which took the time this one needed, a run that goes on is
+# want of a runner too, unless a job of it failed or was cancelled, it waits
+# for someone, or it has no job to read.
+for jobs in "$GOING" "$GREEN, $GOING, $WAITING"; do
+    (LOST=1 LIMIT=5 JOBS=$jobs exits 75 "in_progress ")
+    says "run $(cat "$t/n") had too little of the limit left"
+    dispatched 2
+    cancelled
+done
+for jobs in "$RAN, $GOING" "$RAN, $WAITING" "$STOPPED, $GOING" ""; do
+    (LOST=1 LIMIT=5 JOBS=$jobs exits 1 "in_progress ")
+    dispatched 2
+    cancelled
+done
+(LOST=1 LIMIT=5 JOBS=$WAITING exits 1 "waiting ")
 cancelled
 
 # The dispatched run never shows: the newest before it is not this cut's.
