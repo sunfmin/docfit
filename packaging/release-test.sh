@@ -4,7 +4,8 @@
 # here. A run unfinished when the cut ends is cancelled before its tag goes; a
 # run that completed, or was there before the dispatch, never is; a run with a
 # job GitHub never gave a runner, and none that ran and failed, is run again,
-# and no other red one; a failing gh poll is tried again; what the tap published is checked; a tag the cut pushed
+# and no other red one; a cut that lacked only a runner at its limit exits 75, any
+# other that fails 1; a failing gh poll is tried again; what the tap published is checked; a tag the cut pushed
 # is gone from origin when it ends, and one origin already had on HEAD stays.
 # Its two parts, as factorium.toml's [cut] runs them: prepare builds and tags
 # nothing, publish builds nothing and takes only what prepare left; TERM leaves
@@ -138,6 +139,9 @@ UNSTARTED='{"id": 90, "conclusion": "cancelled", "runner_id": 0, "steps": []}'
 RAN='{"id": 91, "conclusion": "failure", "runner_id": 7, "steps": [{"name": "Build"}]}'
 GREEN='{"id": 92, "conclusion": "success", "runner_id": 7, "steps": [{"name": "Test"}]}'
 SKIPPED='{"id": 93, "conclusion": "skipped", "runner_id": null, "steps": []}'
+# A job of a run that goes on: one waiting for a runner, and one that has its.
+WAITING='{"id": 94, "conclusion": null, "runner_id": 0, "steps": []}'
+GOING='{"id": 95, "conclusion": null, "runner_id": 7, "steps": [{"name": "Build"}]}'
 
 # publish <version> [sha256]: the tap's formula at <version>, naming its
 # archive at its own sha256 or the one given.
@@ -166,6 +170,14 @@ run_mode() {
 run_cut() { run_mode cut "$1"; }
 fail() { echo "release-test: $*" >&2; cat "$t/calls" "$t/out" >&2; exit 1; }
 says() { grep -qF -- "$1" "$t/out" || fail "the cut does not say: $1"; }
+# exits <code> <how the run ends>: the cut ends with that exit code: 75 tells
+# factorium the release host had no room, and to cut again by itself; 1, that
+# something is wrong.
+exits() {
+    got=0
+    run_cut "$2" || got=$?
+    [ "$got" = "$1" ] || fail "the cut exited $got, not $1"
+}
 dispatched() {
     n=$(grep -c '^workflow run' "$t/calls") || true
     [ "$n" = "$1" ] || fail "the cut ran the tap's workflow $n times, not $1"
@@ -183,7 +195,7 @@ uncancelled
 untagged
 [ -z "$(git tag)" ] || fail "the cut left a tag here: factorium's own tag step would fail"
 
-if run_cut "completed failure"; then fail "a run that fails passes the cut"; fi
+exits 1 "completed failure"
 says "the run's failed log"
 says "failure: Process completed with exit code 1."
 dispatched 1
@@ -211,7 +223,7 @@ untagged
 # A run with a job that ran and failed is not run again, whatever another job
 # lacked; nor is one none of whose jobs waited for a runner.
 for jobs in "$RAN, $SKIPPED, $UNSTARTED" "$SKIPPED"; do
-    if (LOST=1 LOST_JOBS=$jobs run_cut "completed success"); then fail "a run that failed with these jobs passes the cut: $jobs"; fi
+    (LOST=1 LOST_JOBS=$jobs exits 1 "completed success")
     dispatched 1
     uncancelled
     untagged
@@ -219,43 +231,70 @@ done
 
 # A run cancelled in the queue was stopped by someone, and one without a job
 # is a broken workflow: neither is run again.
-if (JOBS=$UNSTARTED run_cut "completed cancelled"); then fail "a cancelled run passes the cut"; fi
+(JOBS=$UNSTARTED exits 1 "completed cancelled")
 dispatched 1
 untagged
-if (JOBS='' run_cut "completed failure"); then fail "a run without a job passes the cut"; fi
+(JOBS='' exits 1 "completed failure")
 dispatched 1
+untagged
+
+# The last run decides: one that ran and failed, or was cancelled, after a lost
+# one is no want of a runner.
+(LOST=1 exits 1 "completed failure")
+dispatched 2
+untagged
+(LOST=1 JOBS=$UNSTARTED exits 1 "completed cancelled")
+dispatched 2
 untagged
 
 # The limit passes after a lost run: the one run again is cancelled, then the
 # tag goes. A lost run that ends at the limit is not run again.
-if (LOST=1 LIMIT=5 run_cut "queued "); then fail "a run still queued after a lost one passes the cut"; fi
+(LOST=1 LIMIT=5 JOBS=$WAITING exits 75 "queued ")
 says "GitHub gave no runner to run $(($(cat "$t/n") - 1))"
 dispatched 2
 [ "$(grep "^run cancel" "$t/calls")" = "run cancel $(cat "$t/n") tag:there" ] ||
     fail "the run again was not the one cancelled before the tag went"
 untagged
-if (LOST=1 LIMIT=0 run_cut "completed success"); then fail "a run lost at the limit passes the cut"; fi
+(LOST=1 LIMIT=0 exits 75 "completed success")
 says "GitHub gave no runner to run $(cat "$t/n")"
 dispatched 1
 uncancelled
 untagged
 
 # The limit passes with the run queued: it is cancelled, then the tag goes.
-if (LIMIT=0 run_cut "queued "); then fail "a run still queued at the limit passes the cut"; fi
+cancelled() {
+    grep -qx "run cancel $(cat "$t/n") tag:there" "$t/calls" || fail "the run was not cancelled before the tag went"
+    untagged
+}
+(LIMIT=0 JOBS="$SKIPPED, $WAITING" exits 75 "queued ")
 says "still 'queued '"
-grep -qx "run cancel $(cat "$t/n") tag:there" "$t/calls" || fail "the run was not cancelled before the tag went"
-untagged
+says "GitHub gave run $(cat "$t/n") no runner"
+cancelled
+
+# The limit up on a run a job of which has, or had, a runner, that waits for an
+# approval or another run, or whose jobs cannot be read, is no want of one.
+for jobs in "$GOING" "$GOING, $WAITING" "$GREEN, $WAITING"; do
+    (LIMIT=0 JOBS=$jobs exits 1 "in_progress ")
+    cancelled
+done
+for state in "waiting " "pending "; do
+    (LIMIT=0 JOBS=$WAITING exits 1 "$state")
+    cancelled
+done
+echo 5 >"$t/fail-jobs"
+(LIMIT=0 JOBS=$WAITING exits 1 "queued ")
+[ "$(cat "$t/fail-jobs")" = 0 ] || fail "gh was not asked for the jobs 5 times"
+cancelled
 
 # The dispatched run never shows: the newest before it is not this cut's.
-if (NO_RUN=yes LIMIT=0 run_cut "queued "); then fail "a cut without a run passes"; fi
+(NO_RUN=yes LIMIT=0 exits 1 "queued ")
 says "no release.yml run of docfit v1.2.3"
 uncancelled
 untagged
 
 # The dispatch fails, but GitHub made the run: it is cancelled all the same.
-if (UNANSWERED=yes run_cut "queued "); then fail "a cut whose dispatch failed passes"; fi
-grep -qx "run cancel $(cat "$t/n") tag:there" "$t/calls" || fail "the run of a dispatch that failed was not cancelled"
-untagged
+(UNANSWERED=yes exits 1 "queued ")
+cancelled
 
 # A failing poll is no verdict on the run: gh is asked again.
 echo 1 >"$t/fail-list"

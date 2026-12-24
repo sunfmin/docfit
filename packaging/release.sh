@@ -28,7 +28,9 @@
 #                             with a job GitHub never gave a runner, and none
 #                             that ran and failed, is run again on the same
 #                             tag while the limit leaves time; any other red
-#                             run fails the cut. Then
+#                             run fails the cut. Exit 75 when only a
+#                             runner kept it from a green one within the
+#                             limit, for factorium to cut again. Then
 #                             fail unless the tap's formula says the version,
 #                             the archive it names downloads at its sha256, and
 #                             `signed` takes the binary in it. One that ends
@@ -70,6 +72,9 @@ REPO=https://github.com/sunfmin/docfit
 TAP=sunfmin/homebrew-tap
 TARGETS="aarch64-apple-darwin x86_64-apple-darwin"
 DIST=${DIST:-dist}
+# EX_TEMPFAIL, how a cut tells factorium its release host had no room
+# (`factorium help factorium-toml`, [cut]).
+NO_ROOM=75
 
 usage() {
     echo "usage: release.sh build <vX.Y.Z> <outdir> | prepare <vX.Y.Z> | publish <vX.Y.Z> | cut <vX.Y.Z> | signed <file> | dry | check-tag <vX.Y.Z> | check-desc <desc>" >&2
@@ -286,6 +291,12 @@ lacked_runner() {
         ! echo "$1" | grep -Eqv ' (unstarted|skipped|success|cancelled)$'
 }
 
+# awaits_runner <jobs>: exit 0 if a job waits for a runner and none has had one.
+awaits_runner() {
+    echo "$1" | grep -q ' unstarted$' &&
+        ! echo "$1" | grep -Eqv ' (unstarted|skipped)$'
+}
+
 # in_time: the limit is not up.
 in_time() {
     [ $(($(date +%s) - started)) -lt "$limit" ]
@@ -358,7 +369,10 @@ prepare() {
     echo "release: docfit $tag is prepared: packaging/release.sh publish $tag tags and publishes it"
 }
 
-# publish: the tag, the tap's run on it, and what that published.
+# publish: the tag, the tap's run on it, and what that published. It exits
+# NO_ROOM when the limit is up and all that was missing is a runner: factorium
+# then cuts again by itself and tells nobody until its `cut_room_bound`. So
+# nothing that someone must mend, or that someone did, may exit so.
 publish() {
     [ "$(cat target/cut/of 2>/dev/null)" = "$tag $(git rev-parse HEAD)" ] || {
         echo "release: docfit $tag is not prepared at this commit: packaging/release.sh prepare $tag" >&2
@@ -380,6 +394,7 @@ publish() {
             ;;
         completed*)
             ended=red
+            code=1
             jobs=$(run_jobs "$run")
             annotations "$jobs" >&2
             # One that lacked a runner ends in failure: one cancelled in the queue
@@ -393,14 +408,25 @@ publish() {
                     dispatch
                     continue
                 fi
+                code=$NO_ROOM
             fi
             echo "release: run $run of docfit $tag ended '$state'$lost" >&2
             gh run view "$run" -R "$TAP" --log-failed >&2 || true
-            exit 1
+            exit "$code"
             ;;
         esac
         in_time || {
             echo "release: run $run of docfit $tag still '$state' after ${limit}s: gh run view $run -R $TAP$lost" >&2
+            # Only `queued` and `in_progress` wait for a runner: `waiting` is for
+            # someone's approval, `pending` for another run.
+            case "$state" in
+            queued* | in_progress*)
+                if awaits_runner "$(run_jobs "$run")"; then
+                    echo "release: GitHub gave run $run no runner" >&2
+                    exit "$NO_ROOM"
+                fi
+                ;;
+            esac
             exit 1
         }
         sleep "${RELEASE_POLL:-15}"
