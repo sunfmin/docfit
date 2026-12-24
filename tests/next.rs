@@ -2,11 +2,13 @@
 //! shape slimfit's and truefit's `next --all` answer.
 
 mod common;
+#[path = "common/history.rs"]
+mod history;
 
 use common::{docfit, isolated, repo};
+use history::imported;
 use serde_json::{Value, json};
-use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 const CODE: &str = "fn main() {\n    let answer = check(repo);\n    print(answer);\n}\n";
 
@@ -269,8 +271,6 @@ fn changed(config: &str) -> tempfile::TempDir {
 /// As [`changed`], `HOT.md` cut to its title (fewer bytes) at commit
 /// `shrink`, if given.
 fn shrinking(config: &str, shrink: Option<usize>) -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    common::git(dir.path(), &["init", "-q"]);
     let mut stream = String::new();
     for i in 0..100 {
         let msg = format!("change {i}");
@@ -295,20 +295,7 @@ fn shrinking(config: &str, shrink: Option<usize>) -> tempfile::TempDir {
             stream += &format!("M 644 inline {path}\ndata {}\n{text}\n", text.len());
         }
     }
-    let mut import = isolated(Command::new("git"), dir.path())
-        .args(["fast-import", "--quiet"])
-        .stdin(Stdio::piped())
-        .spawn()
-        .unwrap();
-    import
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(stream.as_bytes())
-        .unwrap();
-    assert!(import.wait().unwrap().success());
-    common::git(dir.path(), &["checkout", "-q", "-f", "work"]);
-    dir
+    imported(&stream, "work")
 }
 
 const REGISTERED: &str =

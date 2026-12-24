@@ -5,8 +5,11 @@ use std::path::Path;
 use std::process::Command;
 
 mod common;
+#[path = "common/history.rs"]
+mod history;
 
 use common::{docfit, git, isolated, repo};
+use history::imported;
 
 fn check(dir: &Path) -> (i32, Value) {
     docfit(dir, &["check"])
@@ -119,6 +122,24 @@ fn commit(dir: &Path) {
     git(dir, &[&who[..], &["commit", "-qm", "c"]].concat());
 }
 
+/// A commit on the ref `name`, of `parents`, for `imported`: its tree is a
+/// `docfit.toml` registering `docs/adr/*.md`, and `files`, each the same text.
+fn commit_of(name: &str, parents: &[&str], files: &[&str]) -> String {
+    let mut stream = format!("commit {name}\ncommitter t <t@example.com> 0 +0000\ndata 1\nc\n");
+    for (i, parent) in parents.iter().enumerate() {
+        stream += &format!("{} {parent}\n", if i == 0 { "from" } else { "merge" });
+    }
+    let toml = "[documents]\n\"docs/adr/*.md\" = \"adr\"\n";
+    stream += "deleteall\n";
+    for (path, text) in [("docfit.toml", toml)]
+        .into_iter()
+        .chain(files.iter().map(|f| (*f, "# x\n")))
+    {
+        stream += &format!("M 644 inline {path}\ndata {}\n{text}\n", text.len());
+    }
+    stream
+}
+
 const TWICE: [(&str, &str); 3] = [
     ("docs/adr/0001-a.md", "# a\n"),
     ("docs/adr/0001-b.md", "# b\n"),
@@ -213,12 +234,47 @@ fn the_next_free_adr_number_is_one_no_other_branch_holds() {
 #[test]
 fn an_adr_number_another_unlanded_branch_took_is_advised_not_red() {
     let (a, b) = ("docs/adr/0002-a.md", "docs/adr/0002-b.md");
-    let dir = beside(&[("docs/adr/0001-first.md", "# f\n")], b);
+    let (first, renumbered) = ("docs/adr/0001-first.md", "docs/adr/0003-a.md");
+    let main = "refs/heads/main";
+    // Each `refs/made/` commit is where a step below moves a branch: docfit
+    // reads no such ref.
+    let mut stream = [
+        commit_of(main, &[], &[first]),
+        commit_of("refs/heads/other", &[main], &[b]),
+        // One that added an ADR of a number no other has: never named.
+        commit_of(
+            "refs/heads/zero",
+            &[main],
+            &[first, "docs/adr/0000-zero.md"],
+        ),
+        commit_of("refs/made/mine", &[main], &[first, a]),
+        commit_of("refs/made/landed", &[main], &[first, b]),
+        commit_of(
+            "refs/made/merged",
+            &["refs/made/mine", "refs/made/landed"],
+            &[first, a, b],
+        ),
+        commit_of(
+            "refs/made/renumbered",
+            &["refs/made/merged"],
+            &[first, b, renumbered],
+        ),
+        commit_of(
+            "refs/made/renamed",
+            &["refs/made/renumbered"],
+            &["docs/adr/0001-one.md", b, renumbered],
+        ),
+        format!("reset refs/remotes/origin/main\nfrom {main}\n\n"),
+    ]
+    .concat();
+    // Branches holding no document. Trees are read in the order of their ids:
+    // of the trees here, those of 5 and 10 come first, that of 4 last.
+    for n in [4, 5, 10] {
+        let bare = format!("refs/heads/bare{n}");
+        stream += &commit_of(&bare, &[main], &[&format!("{n}.txt")]);
+    }
+    let dir = imported(&stream, "main");
     let top = dir.path();
-    let write = |file: &str| {
-        std::fs::write(top.join(file), "# x\n").unwrap();
-        git(top, &["add", "-A"]);
-    };
     // Each piece of advice, as its file, the other and its branches; green.
     let advised = |step: &str| -> Vec<Value> {
         let (code, answer) = check(top);
@@ -240,30 +296,16 @@ fn an_adr_number_another_unlanded_branch_took_is_advised_not_red() {
             .collect()
     };
     let none: [Value; 0] = [];
-    git(top, &["update-ref", "refs/remotes/origin/main", "main"]);
-    let main = "refs/remotes/origin/main";
-    git(top, &["symbolic-ref", "refs/remotes/origin/HEAD", main]);
-
-    // Branches holding no document, read before and after those that do.
-    for n in 0..4 {
-        git(top, &["switch", "-qc", &format!("bare{n}"), "main"]);
-        git(top, &["rm", "-qr", "docs"]);
-        std::fs::write(top.join("n.txt"), format!("{n}\n")).unwrap();
-        git(top, &["add", "-A"]);
-        commit(top);
-    }
-    // And one that added an ADR of a number no other has: never named.
-    git(top, &["switch", "-qc", "zero", "main"]);
-    write("docs/adr/0000-zero.md");
-    commit(top);
-    git(top, &["switch", "-q", "main"]);
+    let target = "refs/remotes/origin/main";
+    git(top, &["symbolic-ref", "refs/remotes/origin/HEAD", target]);
 
     // Two branches off one base, on either; and before the commit.
     git(top, &["switch", "-qc", "mine"]);
     assert_eq!(advised("no ADR added"), none);
-    write(a);
+    std::fs::write(top.join(a), "# x\n").unwrap();
+    git(top, &["add", a]);
     assert_eq!(advised("staged"), [json!([a, b, ["other"]])]);
-    commit(top);
+    git(top, &["reset", "-q", "--soft", "refs/made/mine"]);
     assert_eq!(advised("committed"), [json!([a, b, ["other"]])]);
     git(top, &["switch", "-q", "other"]);
     assert_eq!(advised("the other"), [json!([b, a, ["mine"]])]);
@@ -271,22 +313,22 @@ fn an_adr_number_another_unlanded_branch_took_is_advised_not_red() {
     // With no target, what each added since the two forked.
     git(top, &["symbolic-ref", "-d", "refs/remotes/origin/HEAD"]);
     assert_eq!(advised("no target"), [json!([b, a, ["mine"]])]);
-    git(top, &["symbolic-ref", "refs/remotes/origin/HEAD", main]);
+    git(top, &["symbolic-ref", "refs/remotes/origin/HEAD", target]);
 
     // Landed as one commit of the target's own: the target holds the number,
     // and the branch is not named.
-    git(top, &["switch", "-q", "main"]);
-    write(b);
-    commit(top);
-    git(top, &["update-ref", main, "main"]);
-    git(top, &["reset", "-q", "--hard", "main~1"]);
+    git(top, &["update-ref", target, "refs/made/landed"]);
     git(top, &["switch", "-q", "mine"]);
     assert_eq!(advised("landed"), [json!([a, b, ["origin/main"]])]);
 
     // Merged with it: the fault, and no advice.
-    let who = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
-    let merge = |rev| git(top, &[&who[..], &["merge", "-q", "-m", "m", rev]].concat());
-    merge("origin/main");
+    let to = |made: &str| {
+        git(
+            top,
+            &["reset", "-q", "--hard", &format!("refs/made/{made}")],
+        )
+    };
+    to("merged");
     let (code, answer) = check(top);
     assert_eq!(code, 1, "{answer}");
     assert_eq!(answer["faults"][0]["fault"], "adr_number", "{answer}");
@@ -295,16 +337,11 @@ fn an_adr_number_another_unlanded_branch_took_is_advised_not_red() {
     // Renumbered: neither the branch that landed nor one merged into HEAD,
     // which still holds the old name, is named.
     git(top, &["branch", "before"]);
-    git(top, &["mv", a, "docs/adr/0003-a.md"]);
-    commit(top);
+    to("renumbered");
     assert_eq!(advised("renumbered"), none);
 
     // An ADR this change renames is held by the others, but not added.
-    git(
-        top,
-        &["mv", "docs/adr/0001-first.md", "docs/adr/0001-one.md"],
-    );
-    commit(top);
+    to("renamed");
     assert_eq!(advised("renamed"), none);
 }
 
