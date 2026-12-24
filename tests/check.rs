@@ -244,6 +244,16 @@ fn an_adr_number_another_unlanded_branch_took_is_advised_not_red() {
     let main = "refs/remotes/origin/main";
     git(top, &["symbolic-ref", "refs/remotes/origin/HEAD", main]);
 
+    // Branches holding no document, read before and after those that do.
+    for n in 0..4 {
+        git(top, &["switch", "-qc", &format!("bare{n}"), "main"]);
+        git(top, &["rm", "-qr", "docs"]);
+        std::fs::write(top.join("n.txt"), format!("{n}\n")).unwrap();
+        git(top, &["add", "-A"]);
+        commit(top);
+    }
+    git(top, &["switch", "-q", "main"]);
+
     // Two branches off one base, on either; and before the commit.
     git(top, &["switch", "-qc", "mine"]);
     assert_eq!(advised("no ADR added"), none);
