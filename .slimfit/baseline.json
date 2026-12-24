@@ -252,6 +252,14 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Deep enough: lib.rs is the manual's one home (clap's Cli/Cmd doc comments, the topics) plus answer(), which maps each Cmd to a docfit_service::Request and has handle answer it; all reading and judging is behind handle. Its 171 prod lines are mostly clap attributes and its churn in 90 days is manual edits, the move of the effect code into docfit-service, and next_adr's help. Splitting it would part each command's help from its variant or add pass-throughs."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/docfit-service/src/lib.rs",
+      "prod_lines": 356,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep enough: handle, refused and constants are all src/lib.rs calls of the crate, and all reading of the repo, judging and task listing is behind them in survey, repo, documents and tasks. What is here is one function per command that asks a Survey for its Judged and words the answer. Of its 5 commits in 90 days three moved code (src/cli.rs's commands, kept as deep enough there too) and two were features that touched 18 and 9 lines here, their logic behind Survey::adr_numbers. Moving a command's wording or next's rendering of tasks elsewhere would leave a pass-through with one caller."
     }
   ],
   "kept_levels": [
