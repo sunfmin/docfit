@@ -252,6 +252,10 @@ fn an_adr_number_another_unlanded_branch_took_is_advised_not_red() {
         git(top, &["add", "-A"]);
         commit(top);
     }
+    // And one that added an ADR of a number no other has: never named.
+    git(top, &["switch", "-qc", "zero", "main"]);
+    write("docs/adr/0000-zero.md");
+    commit(top);
     git(top, &["switch", "-q", "main"]);
 
     // Two branches off one base, on either; and before the commit.
